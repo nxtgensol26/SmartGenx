@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">SmartGenX Teacher</string>
+    <string name="title_activity_main">SmartGenX Teacher</string>
+    <string name="package_name">com.nxtgensol.smartgenx.teacher</string>
+    <string name="custom_url_scheme">com.nxtgensol.smartgenx.teacher</string>
+</resources>

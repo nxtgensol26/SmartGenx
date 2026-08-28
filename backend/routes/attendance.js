@@ -1,0 +1,116 @@
+const router = require('express').Router();
+const { db, normalize, normalizeAll } = require('../services/dbRouter');
+const { authenticate } = require('../middleware/auth');
+const { classScope, isClassAssigned } = require('../services/sqlHelpers');
+const { formatDate } = require('../services/dateFormat');
+
+const checkPermission = (req, res, next) => {
+  const { role, permissions } = req.user;
+  if (role === 'admin' || role === 'superadmin') return next();
+  if (role === 'teacher') {
+    if (!permissions?.attendance) return res.status(403).json({ error: 'Attendance access disabled by admin', blocked: true });
+    return next();
+  }
+  res.status(403).json({ error: 'Access denied' });
+};
+
+router.get('/', authenticate, checkPermission, async (req, res) => {
+  try {
+    const { class: cls, date, month, year, studentId } = req.query;
+    let q = 'SELECT * FROM attendances WHERE school_id=$1';
+    const params = [req.user.schoolId]; let i = 2;
+    if (cls)       { q += ` AND class=$${i++}`;      params.push(cls); }
+    if (studentId) { q += ` AND student_id=$${i++}`; params.push(studentId); }
+    if (date) {
+      q += ` AND date=$${i++}`; params.push(date);
+    } else if (month && year) {
+      const from = `${year}-${String(month).padStart(2,'0')}-01`;
+      const lastDay = new Date(year, month, 0).getDate();
+      const to = `${year}-${String(month).padStart(2,'0')}-${lastDay}`;
+      q += ` AND date>=$${i++} AND date<=$${i++}`; params.push(from, to);
+    }
+    // Teachers see attendance for their assigned classes only (not the whole school).
+    if (req.user.role === 'teacher' && req.user.assignedClasses?.length) {
+      const { clause, params: sp, next } = classScope(req.user.assignedClasses, i);
+      q += ` AND ${clause}`; params.push(...sp); i = next;
+    }
+    q += ' ORDER BY date DESC';
+    const { rows } = await db.query(q, params);
+    res.json(normalizeAll(rows));
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+router.post('/bulk', authenticate, checkPermission, async (req, res) => {
+  try {
+    const { records } = req.body;
+    if (!Array.isArray(records) || records.length === 0) {
+      return res.status(400).json({ error: 'No attendance records provided' });
+    }
+
+    // §8 — server-side authorization: a teacher may only mark attendance for a
+    // class/section the Admin assigned to them. Never trust the client's class.
+    if (req.user.role === 'teacher') {
+      for (const r of records) {
+        if (!isClassAssigned(req.user.assignedClasses, r.class, r.section)) {
+          return res.status(403).json({
+            error: `You are not assigned to class ${r.class || '?'}${r.section ? '-' + r.section : ''}. Contact your admin.`,
+            code: 'NOT_ASSIGNED',
+          });
+        }
+      }
+    }
+
+    // Block marking attendance on holidays (silently — not an error, just skip)
+    if (records && records[0]?.date) {
+      try {
+        const { rows: hol } = await db.query(
+          'SELECT 1 FROM holidays WHERE school_id=$1 AND date=$2 LIMIT 1',
+          [req.user.schoolId, records[0].date]
+        );
+        if (hol[0]) return res.status(409).json({ error: 'This date is marked as a holiday — attendance cannot be recorded.', code: 'HOLIDAY' });
+      } catch { /* table may not exist yet */ }
+    }
+    const results = [];
+    for (const r of records) {
+      const { rows } = await db.query(
+        `INSERT INTO attendances (student_id, school_id, class, section, date, status, remark, marked_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+         ON CONFLICT (student_id, date) DO UPDATE
+           SET status=EXCLUDED.status, remark=EXCLUDED.remark, marked_by=EXCLUDED.marked_by
+         RETURNING *`,
+        [r.studentId||r.student_id, req.user.schoolId, r.class, r.section, r.date, r.status, r.remark, req.user.id]
+      );
+      results.push(normalize(rows[0]));
+    }
+    if (req.user.role === 'teacher') {
+      const { rows: t } = await db.query('SELECT activity_log FROM teachers WHERE id=$1', [req.user.id]);
+      const log = [...(t[0]?.activity_log || []),
+        { action: `Marked attendance on ${formatDate(new Date())}`, timestamp: new Date().toISOString() }];
+      await db.query('UPDATE teachers SET activity_log=$1 WHERE id=$2', [JSON.stringify(log), req.user.id]);
+    }
+    res.json(results);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+router.get('/stats/:studentId', authenticate, checkPermission, async (req, res) => {
+  try {
+    const { month, year } = req.query;
+    let q = 'SELECT status FROM attendances WHERE student_id=$1 AND school_id=$2';
+    const params = [req.params.studentId, req.user.schoolId]; let i = 3;
+    if (month && year) {
+      const from = `${year}-${String(month).padStart(2,'0')}-01`;
+      const lastDay = new Date(year, month, 0).getDate();
+      const to = `${year}-${String(month).padStart(2,'0')}-${lastDay}`;
+      q += ` AND date>=$${i++} AND date<=$${i++}`; params.push(from, to);
+    }
+    const { rows } = await db.query(q, params);
+    const total   = rows.length;
+    const present = rows.filter(r => r.status === 'present').length;
+    const absent  = rows.filter(r => r.status === 'absent').length;
+    const leave   = rows.filter(r => r.status === 'leave').length;
+    const percentage = total > 0 ? Math.round((present / total) * 100) : 0;
+    res.json({ total, present, absent, leave, percentage });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+module.exports = router;

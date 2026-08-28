@@ -1,0 +1,132 @@
+const router = require('express').Router();
+const { db, normalize, normalizeAll } = require('../services/dbRouter');
+const { authenticate } = require('../middleware/auth');
+const { inClause, isClassAssigned, isSubjectAssigned } = require('../services/sqlHelpers');
+
+const checkPermission = (req, res, next) => {
+  const { role, permissions } = req.user;
+  if (role === 'admin' || role === 'superadmin') return next();
+  if (role === 'teacher') {
+    if (!permissions?.marks) return res.status(403).json({ error: 'Marks access disabled by admin', blocked: true });
+    return next();
+  }
+  res.status(403).json({ error: 'Access denied' });
+};
+
+router.get('/', authenticate, checkPermission, async (req, res) => {
+  try {
+    const { class: cls, subject, term, studentId } = req.query;
+    let q = 'SELECT * FROM marks WHERE school_id=$1';
+    const params = [req.user.schoolId]; let i = 2;
+    if (cls)       { q += ` AND class=$${i++}`;      params.push(cls); }
+    if (subject)   { q += ` AND subject=$${i++}`;    params.push(subject); }
+    if (term)      { q += ` AND term=$${i++}`;       params.push(term); }
+    if (studentId) { q += ` AND student_id=$${i++}`; params.push(studentId); }
+    if (req.user.role === 'teacher' && req.user.assignedSubjects?.length) {
+      const { sql, next } = inClause(req.user.assignedSubjects, i);
+      q += ` AND subject IN ${sql}`; params.push(...req.user.assignedSubjects); i = next;
+    }
+    q += ' ORDER BY class';
+    const { rows } = await db.query(q, params);
+    res.json(normalizeAll(rows));
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+router.post('/', authenticate, checkPermission, async (req, res) => {
+  try {
+    const b = req.body;
+    const studentId = b.studentId || b.student_id;
+
+    // §8 — server-side authorization: a teacher may only enter marks for a
+    // subject (and, when classes are assigned, a class) the Admin gave them.
+    if (req.user.role === 'teacher') {
+      if (!isSubjectAssigned(req.user.assignedSubjects, b.subject)) {
+        return res.status(403).json({
+          error: `You are not assigned to the subject "${b.subject || '?'}". Contact your admin.`,
+          code: 'NOT_ASSIGNED',
+        });
+      }
+      if (req.user.assignedClasses?.length && !isClassAssigned(req.user.assignedClasses, b.class, b.section)) {
+        return res.status(403).json({
+          error: `You are not assigned to class ${b.class || '?'}${b.section ? '-' + b.section : ''}. Contact your admin.`,
+          code: 'NOT_ASSIGNED',
+        });
+      }
+    }
+
+    const { rows: existing } = await db.query(
+      'SELECT * FROM marks WHERE school_id=$1 AND student_id=$2 AND subject=$3 AND term=$4',
+      [req.user.schoolId, studentId, b.subject, b.term]
+    );
+    if (existing[0]) {
+      if (existing[0].is_locked) return res.status(403).json({ error: 'Marks are locked by admin' });
+      const { rows } = await db.query(
+        `UPDATE marks SET class=$1, section=$2, max_marks=$3, marks_obtained=$4, grade=$5,
+         remarks=$6, academic_year=$7, entered_by=$8 WHERE id=$9 RETURNING *`,
+        [b.class, b.section, b.maxMarks||b.max_marks, b.marksObtained||b.marks_obtained,
+         b.grade, b.remarks, b.academicYear||b.academic_year, req.user.id, existing[0].id]
+      );
+      return res.json(normalize(rows[0]));
+    }
+    const { rows } = await db.query(
+      `INSERT INTO marks (school_id, student_id, class, section, subject, term, max_marks,
+        marks_obtained, grade, remarks, academic_year, entered_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+      [req.user.schoolId, studentId, b.class, b.section, b.subject, b.term,
+       b.maxMarks||b.max_marks, b.marksObtained||b.marks_obtained,
+       b.grade, b.remarks, b.academicYear||b.academic_year, req.user.id]
+    );
+    if (req.user.role === 'teacher') {
+      const { rows: t } = await db.query('SELECT activity_log FROM teachers WHERE id=$1', [req.user.id]);
+      const log = [...(t[0]?.activity_log || []),
+        { action: `Entered marks for ${b.subject}`, timestamp: new Date().toISOString() }];
+      await db.query('UPDATE teachers SET activity_log=$1 WHERE id=$2', [JSON.stringify(log), req.user.id]);
+    }
+    res.status(201).json(normalize(rows[0]));
+  } catch (err) { res.status(400).json({ error: err.message }); }
+});
+
+// PATCH /:id — admin edit marks by ID (bypasses lock for admin overrides)
+router.patch('/:id', authenticate, async (req, res) => {
+  if (req.user.role !== 'admin' && req.user.role !== 'superadmin')
+    return res.status(403).json({ error: 'Admin only' });
+  try {
+    const b = req.body;
+    const { rows } = await db.query(
+      `UPDATE marks SET
+        marks_obtained=$1, max_marks=$2, subject=$3, term=$4, grade=$5, remarks=$6,
+        entered_by=$7
+       WHERE id=$8 AND school_id=$9 RETURNING *`,
+      [b.marksObtained ?? b.marks_obtained, b.maxMarks ?? b.max_marks,
+       b.subject, b.term, b.grade, b.remarks,
+       req.user.id, req.params.id, req.user.schoolId]
+    );
+    if (!rows[0]) return res.status(404).json({ error: 'Not found' });
+    res.json(normalize(rows[0]));
+  } catch (err) { res.status(400).json({ error: err.message }); }
+});
+
+router.patch('/:id/lock', authenticate, async (req, res) => {
+  if (req.user.role !== 'admin' && req.user.role !== 'superadmin')
+    return res.status(403).json({ error: 'Admin only' });
+  try {
+    // accept both 'locked' and 'isLocked' from the frontend
+    const locked = req.body.locked ?? req.body.isLocked;
+    const { rows } = await db.query(
+      'UPDATE marks SET is_locked=$1 WHERE id=$2 AND school_id=$3 RETURNING *',
+      [locked, req.params.id, req.user.schoolId]
+    );
+    if (!rows[0]) return res.status(404).json({ error: 'Not found' });
+    res.json(normalize(rows[0]));
+  } catch (err) { res.status(400).json({ error: err.message }); }
+});
+
+router.delete('/:id', authenticate, async (req, res) => {
+  if (req.user.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
+  try {
+    await db.query('DELETE FROM marks WHERE id=$1 AND school_id=$2', [req.params.id, req.user.schoolId]);
+    res.json({ message: 'Deleted' });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+module.exports = router;

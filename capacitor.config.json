@@ -1,0 +1,12 @@
+{
+  "appId": "com.nxtgensol.smartgenx.teacher",
+  "appName": "SmartGenX Teacher",
+  "webDir": "build",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

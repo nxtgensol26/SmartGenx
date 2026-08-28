@@ -1,0 +1,48 @@
+{
+  "name": "smartgenx-admin-desktop",
+  "version": "1.0.0",
+  "description": "SmartGenX Admin — offline-first Electron desktop app (embeds Express + SQLite, advertises on LAN via mDNS)",
+  "main": "main.js",
+  "author": "NxtGenSol",
+  "scripts": {
+    "build:web": "npm --prefix .. run build",
+    "start": "electron .",
+    "dev": "npm run build:web && electron .",
+    "postinstall": "electron-builder install-app-deps",
+    "rebuild": "electron-builder install-app-deps",
+    "dist": "electron-builder install-app-deps && npm run build:web && electron-builder --win"
+  },
+  "build": {
+    "appId": "com.nxtgensol.smartgenx",
+    "productName": "SmartGenX",
+    "directories": { "output": "release" },
+    "files": [
+      "main.js",
+      "preload.js",
+      "../backend/**/*",
+      "../build/**/*",
+      "!../backend/data/**",
+      "!../node_modules/.cache/**"
+    ],
+    "extraResources": [
+      { "from": "../backend/db", "to": "backend/db" }
+    ],
+    "asarUnpack": [
+      "**/node_modules/better-sqlite3/**"
+    ],
+    "win": {
+      "target": ["nsis"],
+      "artifactName": "SmartGenX-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3"
+  },
+  "comment": "Run `npm i` here for electron/electron-builder. Runtime deps (better-sqlite3, bonjour-service, socket.io) live in the parent package.json so the embedded backend resolves them."
+}

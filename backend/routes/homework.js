@@ -1,0 +1,127 @@
+const router = require('express').Router();
+const { db, normalize, normalizeAll } = require('../services/dbRouter');
+const { authenticate } = require('../middleware/auth');
+const { uploadDocument, handleUploadError } = require('../middleware/upload');
+const { classScope } = require('../services/sqlHelpers');
+const { notify } = require('../services/notify');
+
+const upload = uploadDocument('homework');
+
+const checkPermission = (req, res, next) => {
+  const { role, permissions } = req.user;
+  if (role === 'admin' || role === 'superadmin') return next();
+  if (role === 'teacher') {
+    if (!permissions?.homework) return res.status(403).json({ error: 'Homework access disabled by admin', blocked: true });
+    return next();
+  }
+  res.status(403).json({ error: 'Access denied' });
+};
+
+router.get('/', authenticate, checkPermission, async (req, res) => {
+  try {
+    const { class: cls, subject } = req.query;
+    let q = 'SELECT * FROM homeworks WHERE school_id=$1';
+    const params = [req.user.schoolId]; let i = 2;
+    if (cls)     { q += ` AND class=$${i++}`;   params.push(cls); }
+    if (subject) { q += ` AND subject=$${i++}`; params.push(subject); }
+    if (req.user.role === 'teacher' && req.user.assignedClasses?.length) {
+      const { clause, params: sp, next } = classScope(req.user.assignedClasses, i);
+      q += ` AND ${clause}`; params.push(...sp); i = next;
+    }
+    q += ' ORDER BY created_at DESC';
+    const { rows } = await db.query(q, params);
+    res.json(normalizeAll(rows));
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+router.post('/', authenticate, checkPermission, upload.single('file'), handleUploadError, async (req, res) => {
+  try {
+    const b = req.body;
+    const fileUrl = req.file ? `/uploads/homework/${req.file.filename}` : null;
+    const { rows } = await db.query(
+      `INSERT INTO homeworks (school_id, class, section, subject, title, description, due_date, file_url, assigned_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+      [req.user.schoolId, b.class, b.section, b.subject, b.title, b.description,
+       b.dueDate||b.due_date||null, fileUrl, req.user.id]
+    );
+    if (req.user.role === 'teacher') {
+      const { rows: t } = await db.query('SELECT activity_log FROM teachers WHERE id=$1', [req.user.id]);
+      const log = [...(t[0]?.activity_log || []),
+        { action: `Assigned homework: ${b.title}`, timestamp: new Date().toISOString() }];
+      await db.query('UPDATE teachers SET activity_log=$1 WHERE id=$2', [JSON.stringify(log), req.user.id]);
+    }
+    // In-app notification (always) + WhatsApp to the class's parents (best-effort).
+    notify(req.user.schoolId, 'homework', 'Homework Assigned',
+      `${b.subject || ''} — "${b.title}" for Class ${b.class}${b.dueDate ? `, due ${b.dueDate}` : ''}`.trim(), 'all');
+    notifyHomeworkParents(req.user.schoolId, rows[0]); // fire-and-forget
+    res.status(201).json(normalize(rows[0]));
+  } catch (err) { res.status(400).json({ error: err.message }); }
+});
+
+// When homework is assigned, WhatsApp every parent in that class the details.
+// Best-effort — never blocks or fails the assignment. Uses the same per-school
+// WhatsApp config (Meta Cloud API / Twilio) as the other automations.
+async function notifyHomeworkParents(schoolId, hw) {
+  try {
+    const { rows: schoolRows } = await db.query(
+      'SELECT school_id, name, twilio_config FROM schools WHERE school_id=$1', [schoolId]);
+    const school = schoolRows[0];
+    if (!school) return;
+    const { rows: students } = await db.query(
+      "SELECT name, parent_whats_app FROM students WHERE school_id=$1 AND class=$2 AND is_active=true",
+      [schoolId, hw.class]);
+    const recipients = students.filter(s => s.parent_whats_app);
+    if (!recipients.length) return;
+    const { sendWhatsApp } = require('../services/automationScheduler');
+    const due = hw.due_date ? new Date(hw.due_date).toLocaleDateString('en-IN') : null;
+    for (const s of recipients) {
+      await sendWhatsApp(school, s.parent_whats_app,
+        `New homework — ${school.name || 'School'}\n` +
+        `Class ${hw.class}${hw.subject ? ` · ${hw.subject}` : ''}\n` +
+        `${hw.title}${hw.description ? `\n${hw.description}` : ''}` +
+        `${due ? `\nDue: ${due}` : ''}`);
+    }
+  } catch (err) {
+    console.warn('[Homework] parent WhatsApp failed:', err.message);
+  }
+}
+
+router.put('/:id', authenticate, checkPermission, async (req, res) => {
+  try {
+    const b = req.body;
+    const { rows } = await db.query(
+      `UPDATE homeworks SET class=$1, section=$2, subject=$3, title=$4, description=$5, due_date=$6
+       WHERE id=$7 AND school_id=$8 RETURNING *`,
+      [b.class, b.section, b.subject, b.title, b.description,
+       b.dueDate||b.due_date||null, req.params.id, req.user.schoolId]
+    );
+    res.json(normalize(rows[0]));
+  } catch (err) { res.status(400).json({ error: err.message }); }
+});
+
+router.patch('/:id/submission', authenticate, checkPermission, async (req, res) => {
+  try {
+    const { studentId, status } = req.body;
+    const { rows: hwRows } = await db.query('SELECT * FROM homeworks WHERE id=$1 AND school_id=$2', [req.params.id, req.user.schoolId]);
+    if (!hwRows[0]) return res.status(404).json({ error: 'Not found' });
+    const submissions = [...(hwRows[0].submissions || [])];
+    const idx = submissions.findIndex(s => s.studentId === studentId);
+    const entry = { studentId, status, submittedAt: status === 'done' ? new Date().toISOString() : null };
+    if (idx >= 0) submissions[idx] = entry; else submissions.push(entry);
+    // FIX #5: include school_id in WHERE for defence-in-depth
+    const { rows } = await db.query(
+      'UPDATE homeworks SET submissions=$1 WHERE id=$2 AND school_id=$3 RETURNING *',
+      [JSON.stringify(submissions), req.params.id, req.user.schoolId]
+    );
+    res.json(normalize(rows[0]));
+  } catch (err) { res.status(400).json({ error: err.message }); }
+});
+
+router.delete('/:id', authenticate, checkPermission, async (req, res) => {
+  try {
+    await db.query('DELETE FROM homeworks WHERE id=$1 AND school_id=$2', [req.params.id, req.user.schoolId]);
+    res.json({ message: 'Deleted' });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+module.exports = router;

@@ -1,0 +1,14 @@
+# Backend-only deploy — the frontend is bundled into the apps, not hosted here.
+android/
+desktop/
+release/
+src/
+public/
+build/
+*.apk
+*.exe
+# Local SQLite/offline artifacts
+backend/uploads/
+backend/secure-uploads/
+*.db
+*.sqlite

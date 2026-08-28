@@ -1,0 +1,25 @@
+node_modules/
+dist/
+build/
+.env
+.env.production
+backend/uploads/*
+!backend/uploads/.gitkeep
+*.ico
+# Added by code-review-graph
+.code-review-graph/
+
+# Build artifacts — never push these to the deploy repo (keeps it lean & secret-free)
+release/
+*.exe
+*.apk
+*.aab
+*.keystore
+*.jks
+keystore.properties
+android/app/build/
+android/.gradle/
+android/build/
+backend/data/
+backend/secure-uploads/
+backend/backups/

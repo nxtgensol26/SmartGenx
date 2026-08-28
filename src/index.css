@@ -1,0 +1,276 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --brand: #3b82f6;
+  --brand-dark: #2563eb;
+  --brand-light: #93c5fd;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  background: #eef1f7;
+  background-attachment: fixed;
+  color: #1e293b;
+  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.6;
+  margin: 0;
+  height: 100%;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(37,99,235,0.30); border-radius: 99px; }
+::-webkit-scrollbar-thumb:hover { background: #2563eb; }
+
+@layer components {
+  .card {
+    background: rgba(30,32,68,0.65);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(99,102,241,0.18);
+    border-radius: 1rem;
+    padding: 1.25rem;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.06);
+  }
+
+  .btn-primary {
+    @apply font-semibold px-4 py-2 rounded-xl text-sm disabled:opacity-50 disabled:cursor-not-allowed transition-all;
+    background: #2563eb;
+    color: #fff;
+    box-shadow: 0 4px 14px rgba(37,99,235,0.30);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: #1d4ed8;
+    box-shadow: 0 6px 20px rgba(37,99,235,0.4);
+    transform: translateY(-1px);
+  }
+
+  .btn-secondary {
+    @apply font-medium px-4 py-2 rounded-xl text-sm transition-all;
+    background: rgba(30,32,68,0.7);
+    border: 1px solid rgba(99,102,241,0.22);
+    color: #c7d2fe;
+  }
+  .btn-secondary:hover {
+    border-color: #818cf8;
+    background: rgba(99,102,241,0.12);
+    color: #e0e7ff;
+  }
+
+  .btn-danger {
+    @apply font-medium px-4 py-2 rounded-xl text-sm transition-all;
+    background: rgba(239,68,68,0.1);
+    border: 1px solid rgba(239,68,68,0.3);
+    color: #fca5a5;
+  }
+  .btn-danger:hover { background: rgba(239,68,68,0.2); }
+
+  .input {
+    @apply rounded-xl px-3 py-2 text-sm w-full transition-all;
+    background: rgba(15,17,40,0.7);
+    border: 1px solid rgba(99,102,241,0.2);
+    color: #f1f5f9;
+    outline: none;
+  }
+  .input::placeholder { color: rgba(148,163,184,0.85); }
+  .input:focus {
+    border-color: #818cf8;
+    box-shadow: 0 0 0 3px rgba(99,102,241,0.12);
+  }
+  .input option { background: #151929; color: #e2e8f0; }
+
+  /* Consistent light filter dropdowns (used across list pages) */
+  .select-filter {
+    @apply rounded-lg text-sm cursor-pointer transition-all;
+    background: #ffffff;
+    border: 1.5px solid #e2e8f0;
+    color: #1e293b;
+    padding: 7px 12px;
+    font-weight: 500;
+    font-family: inherit;
+    outline: none;
+  }
+  .select-filter:hover { border-color: #c7d2fe; }
+  .select-filter:focus { border-color: #818cf8; box-shadow: 0 0 0 3px rgba(99,102,241,0.12); }
+  .select-filter option { background: #ffffff; color: #1e293b; }
+
+  .label { @apply block text-xs font-semibold mb-1.5; color: #475569; letter-spacing: 0.03em; }
+
+  .badge-green  { display:inline-flex;align-items:center;padding:2px 10px;border-radius:99px;font-size:11px;font-weight:600;background:rgba(34,197,94,0.15);color:#4ade80;border:1px solid rgba(34,197,94,0.25); }
+  .badge-red    { display:inline-flex;align-items:center;padding:2px 10px;border-radius:99px;font-size:11px;font-weight:600;background:rgba(239,68,68,0.15);color:#f87171;border:1px solid rgba(239,68,68,0.25); }
+  .badge-yellow { display:inline-flex;align-items:center;padding:2px 10px;border-radius:99px;font-size:11px;font-weight:600;background:rgba(245,158,11,0.15);color:#fbbf24;border:1px solid rgba(245,158,11,0.25); }
+  .badge-blue   { display:inline-flex;align-items:center;padding:2px 10px;border-radius:99px;font-size:11px;font-weight:600;background:rgba(99,102,241,0.18);color:#a5b4fc;border:1px solid rgba(99,102,241,0.28); }
+  .badge-purple { display:inline-flex;align-items:center;padding:2px 10px;border-radius:99px;font-size:11px;font-weight:600;background:rgba(139,92,246,0.18);color:#c4b5fd;border:1px solid rgba(139,92,246,0.28); }
+
+  .table-base  { @apply w-full text-sm border-collapse; }
+  .th { @apply text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider; color:#6366f1; border-bottom:1px solid rgba(99,102,241,0.15); }
+  .td { @apply px-4 py-3; border-bottom:1px solid rgba(99,102,241,0.08); color:#f1f5f9; }
+  .tr-hover:hover { background:rgba(99,102,241,0.06); }
+}
+
+/* Tab nav */
+.tab-btn {
+  padding: 8px 18px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  transition: all 0.2s;
+  color: #cbd5e1;
+  cursor: pointer;
+  border: none;
+  background: transparent;
+}
+.tab-btn.active {
+  background: #2563eb;
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(37,99,235,0.30);
+}
+.tab-btn:not(.active):hover { color: #c7d2fe; background: rgba(99,102,241,0.1); }
+
+@keyframes fadeIn  { from { opacity:0; transform:translateY(8px);  } to { opacity:1; transform:translateY(0); } }
+@keyframes slideIn { from { opacity:0; transform:translateX(-12px); } to { opacity:1; transform:translateX(0); } }
+@keyframes spin    { to { transform:rotate(360deg); } }
+
+.fade-in  { animation: fadeIn  0.28s ease forwards; }
+.slide-in { animation: slideIn 0.22s ease forwards; }
+
+.toggle-switch { @apply relative inline-flex w-11 h-6 rounded-full cursor-pointer transition-colors; }
+.toggle-thumb  { @apply absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform shadow; }
+
+/* Glow cards */
+.card-glow-indigo { box-shadow: 0 0 0 1px rgba(99,102,241,0.3), 0 8px 32px rgba(99,102,241,0.12); }
+.card-glow-violet { box-shadow: 0 0 0 1px rgba(139,92,246,0.3), 0 8px 32px rgba(139,92,246,0.12); }
+.card-glow-cyan   { box-shadow: 0 0 0 1px rgba(34,211,238,0.3), 0 8px 32px rgba(34,211,238,0.10); }
+.card-glow-amber  { box-shadow: 0 0 0 1px rgba(245,158,11,0.3), 0 8px 32px rgba(245,158,11,0.10); }
+
+/* Gradient text */
+.grad-text {
+  background: linear-gradient(135deg, #818cf8, #c084fc);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* Section headings */
+.section-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #e0e7ff;
+  letter-spacing: -0.01em;
+}
+
+/* ── White Glassmorphism Main Content ── */
+.light-main {
+  background: linear-gradient(145deg, #f4f6ff 0%, #fafbff 45%, #f8f4ff 100%);
+  background-attachment: fixed;
+}
+.light-main::-webkit-scrollbar-track { background: #f0f4ff; }
+.light-main::-webkit-scrollbar-thumb { background: rgba(99,102,241,0.25); }
+/* Flat, solid cards by default (glassmorphism removed per design direction) */
+.light-main .card {
+  background: #ffffff !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid #e8edf5 !important;
+  box-shadow: 0 1px 2px rgba(16,24,40,0.04), 0 1px 3px rgba(16,24,40,0.05) !important;
+}
+/* Glassmorphism retained only where explicitly opted in (e.g. the dashboard graph) */
+.light-main .card-glass {
+  background: rgba(255,255,255,0.68) !important;
+  backdrop-filter: blur(20px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(140%) !important;
+  border: 1px solid rgba(255,255,255,0.9) !important;
+  box-shadow: 0 10px 34px rgba(99,102,241,0.13), inset 0 1px 0 rgba(255,255,255,0.95) !important;
+}
+.light-main .text-slate-200 { color: #1e293b !important; }
+.light-main .text-slate-300 { color: #334155 !important; }
+.light-main .text-slate-400 { color: #64748b !important; }
+.light-main .text-slate-500 { color: #94a3b8 !important; }
+.light-main .text-slate-600 { color: #94a3b8 !important; }
+.light-main .input {
+  background: rgba(255,255,255,0.95) !important;
+  border-color: #e2e8f0 !important;
+  color: #1e293b !important;
+}
+.light-main .input::placeholder { color: #94a3b8 !important; }
+.light-main .input:focus { border-color: #818cf8 !important; box-shadow: 0 0 0 3px rgba(99,102,241,0.1) !important; }
+.light-main select.input option { background: #fff; color: #1e293b; }
+.light-main .btn-secondary {
+  background: rgba(255,255,255,0.88) !important;
+  border-color: #e2e8f0 !important;
+  color: #334155 !important;
+}
+.light-main .btn-secondary:hover { border-color: #818cf8 !important; background: rgba(99,102,241,0.06) !important; color: #6366f1 !important; }
+.light-main .btn-danger { background: rgba(239,68,68,0.07) !important; border-color: rgba(239,68,68,0.2) !important; }
+.light-main .bg-bg-elevated { background: rgba(248,250,252,0.88) !important; }
+.light-main .bg-bg-card { background: rgba(255,255,255,0.78) !important; }
+.light-main .border-bg-border { border-color: #e8edf5 !important; }
+.light-main .th { color: #2563eb !important; border-color: #e8edf5 !important; background: rgba(37,99,235,0.04) !important; }
+.light-main .td { border-color: rgba(226,232,240,0.6) !important; color: #334155 !important; }
+.light-main .tr-hover:hover { background: rgba(99,102,241,0.04) !important; }
+.light-main code { background: rgba(37,99,235,0.08) !important; color: #2563eb !important; }
+.light-main .section-title { color: #1e293b !important; }
+.light-main .tab-btn { color: #64748b; }
+.light-main .tab-btn:not(.active):hover { background: rgba(99,102,241,0.07); color: #6366f1; }
+.light-main .badge-green  { background: rgba(34,197,94,0.12)  !important; }
+.light-main .badge-red    { background: rgba(239,68,68,0.10)  !important; }
+.light-main .badge-yellow { background: rgba(245,158,11,0.12) !important; }
+.light-main .badge-blue   { background: rgba(99,102,241,0.10) !important; }
+.sgx-footer { text-align:center; padding:20px 0 12px; font-size:11px; color:#94a3b8; font-weight:500; }
+
+/* ───────────────────── Accessibility & interaction polish (UI/UX pass) ───────────────────── */
+
+/* Visible keyboard-focus ring on every interactive element (inputs keep their own ring) */
+a:focus-visible,
+button:focus-visible,
+select:focus-visible,
+[role="button"]:focus-visible,
+[tabindex]:not([tabindex="-1"]):focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+.light-main a:focus-visible,
+.light-main button:focus-visible,
+.light-main select:focus-visible,
+.light-main [role="button"]:focus-visible { outline-color: #6366f1; }
+
+/* Press feedback so buttons feel physical */
+.btn-primary:active:not(:disabled) { transform: translateY(0); box-shadow: 0 2px 8px rgba(99,102,241,0.4); }
+.btn-secondary:active { transform: translateY(0.5px); }
+
+/* Cards animate hover transitions smoothly */
+.card { transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease; }
+
+/* Stable, non-layout-shifting hover lift for clickable cards (use in place of scale) */
+.card-interactive { cursor: pointer; }
+.card-interactive:hover { transform: translateY(-3px); }
+.light-main .card-interactive:hover {
+  box-shadow: 0 10px 30px rgba(99,102,241,0.16), 0 2px 6px rgba(0,0,0,0.05) !important;
+  border-color: rgba(129,140,248,0.55) !important;
+}
+
+/* Sidebar nav: hover affordance (was missing) — active gradient stays untouched */
+.sgx-navlink:not(.is-active):hover {
+  background: #f1f5f9 !important;
+  color: #2563eb !important;
+}
+.sgx-navlink:not(.is-active):hover .sgx-navicon { color: #2563eb !important; }
+.sgx-logout:hover { background: rgba(239,68,68,0.08) !important; }
+.sgx-collapse:hover { background: #f1f5f9 !important; color: #475569 !important; }
+
+/* Respect users who prefer reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

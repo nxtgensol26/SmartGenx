@@ -1,0 +1,32 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(netstat -ano)",
+      "Bash(findstr \":3000 :5000 :27017\")",
+      "Bash(npm install *)",
+      "mcp__Claude_Preview__preview_start",
+      "Bash(powershell -Command \"Get-Content 'C:\\\\Users\\\\asus\\\\OneDrive\\\\PERSONAL\\\\genx2\\\\backend\\\\models\\\\school\\\\Admin.js'\")",
+      "Bash(powershell -Command \"Get-Content 'C:\\\\Users\\\\asus\\\\OneDrive\\\\PERSONAL\\\\genx2\\\\backend\\\\models\\\\master\\\\SuperAdmin.js'\")",
+      "Bash(powershell -Command \"Get-Content 'C:\\\\Users\\\\asus\\\\OneDrive\\\\PERSONAL\\\\genx2\\\\backend\\\\models\\\\school\\\\Teacher.js'\")",
+      "Bash(powershell -Command \"Get-Content 'C:\\\\Users\\\\asus\\\\OneDrive\\\\PERSONAL\\\\genx2\\\\backend\\\\middleware\\\\auth.js'\")",
+      "Bash(powershell -Command \"Get-Content 'C:\\\\Users\\\\asus\\\\OneDrive\\\\PERSONAL\\\\genx2\\\\backend\\\\models\\\\school\\\\Student.js'\")",
+      "Bash(powershell -Command \"Get-Content 'C:\\\\Users\\\\asus\\\\OneDrive\\\\PERSONAL\\\\genx2\\\\backend\\\\models\\\\master\\\\School.js'\")",
+      "Bash(curl -s -X POST http://localhost:5000/api/auth/seed-demo -H \"Content-Type: application/json\")",
+      "Bash(curl -s -X POST http://localhost:3001/api/auth/seed-demo -H \"Content-Type: application/json\")",
+      "Bash(curl -s -X POST http://localhost:4000/api/auth/seed-demo -H \"Content-Type: application/json\")",
+      "Bash(wait)",
+      "Bash(node backend/seed-demo.js)",
+      "Bash(curl -s http://localhost:5000/api/health)",
+      "Bash(curl -s -X POST http://localhost:5000/api/auth/login -H \"Content-Type: application/json\" -d \"{\\\\\"username\\\\\":\\\\\"superadmin\\\\\",\\\\\"password\\\\\":\\\\\"Admin@123\\\\\"}\")",
+      "Bash(python -c \"import sys,json; d=json.load\\(sys.stdin\\); print\\('Role:', d['user']['role'], '| Token:', d['token'][:30]+'...'\\)\")",
+      "Bash(node backend/server.js)",
+      "Bash(npx kill-port *)",
+      "PowerShell(Copy-Item \"C:\\\\Users\\\\asus\\\\Desktop\\\\SmartGenX-Export\\\\SmartGenX-Wireframes.html\" \"C:\\\\Users\\\\asus\\\\Desktop\\\\SmartGenX-Wireframes.html\" -Force)",
+      "Bash(npx --no-install tsc --noEmit --allowJs --checkJs false --jsx react)",
+      "Bash(node -e \"require\\('fs'\\).readFileSync\\('./src/pages/admin/Settings.jsx','utf8'\\)\")",
+      "Bash(node -e \"require\\('fs'\\).readFileSync\\('./src/pages/admin/Fees.jsx','utf8'\\); require\\('fs'\\).readFileSync\\('./src/pages/admin/Students.jsx','utf8'\\); require\\('fs'\\).readFileSync\\('./backend/routes/students.js','utf8'\\); console.log\\('All files OK'\\);\")",
+      "Bash(node -e ' *)",
+      "Bash(dir \"C:\\\\Users\\\\asus\\\\OneDrive\\\\PERSONAL\\\\genx2\" /b)"
+    ]
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "Backend (Express API)",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["backend/server.js"],
+      "port": 5000
+    },
+    {
+      "name": "Frontend (React)",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "react"],
+      "port": 3000
+    },
+    {
+      "name": "Full Web App (Backend + Frontend)",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["start"],
+      "port": 3000
+    },
+    {
+      "name": "Backend (Offline SQLite)",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "server:offline"],
+      "port": 5000
+    }
+  ]
+}

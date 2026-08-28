@@ -1,0 +1,10 @@
+# SmartGenX cloud API deploy (Railway / Nixpacks).
+# This is an API-ONLY deployment: the clients are the Admin Windows EXE and the
+# Teacher Android APK, so we deliberately skip the React (CRA) web build to keep
+# the image small and the deploy fast. `npm ci` still runs in the install phase.
+# server.js serves a small JSON at "/" and the real endpoints under /api/*.
+[phases.build]
+cmds = ["echo 'SmartGenX API-only deploy — skipping web build'"]
+
+[start]
+cmd = "node backend/server.js"
