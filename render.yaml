@@ -1,0 +1,28 @@
+# SmartGenX — Render Blueprint (Infrastructure as Code)
+# Deploys the existing Express/Node backend. React frontend + Windows EXE + APK
+# are separate clients that call this service's public URL.
+#
+# Secrets are NOT stored here — they are set in the Render dashboard (sync:false)
+# so DATABASE_URL / JWT_SECRET never enter Git.
+services:
+  - type: web
+    name: smartgenx-backend
+    runtime: node
+    plan: free
+    region: singapore            # closest of Render's regions to India (ap users)
+    branch: master
+    buildCommand: npm install
+    startCommand: node backend/server.js
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DB_SSL
+        value: "true"
+      - key: DATABASE_URL         # Supabase session-pooler URI (port 5432)
+        sync: false               # set in dashboard — never in Git
+      - key: JWT_SECRET
+        sync: false               # set in dashboard — never in Git
+      - key: ALLOWED_ORIGIN       # native EXE/APK clients use bearer tokens; '*' is safe here
+        value: "*"

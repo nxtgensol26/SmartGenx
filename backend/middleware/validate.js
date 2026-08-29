@@ -108,15 +108,16 @@ const teacherUpdateRules = [
 // ── Fees ──────────────────────────────────────────────────────────────────────
 const feeRules = [
   body('studentId').optional({ checkFalsy: true }).isUUID().withMessage('Invalid student ID'),
-  body('totalDue').optional().isNumeric().withMessage('Total due must be a number'),
-  body('totalPaid').optional().isNumeric().withMessage('Total paid must be a number'),
+  body('totalDue').optional().isFloat({ min: 0 }).withMessage('Total due must be a non-negative number'),
+  body('totalPaid').optional().isFloat({ min: 0 }).withMessage('Total paid must be a non-negative number'),
+  body('concession').optional().isFloat({ min: 0 }).withMessage('Concession must be a non-negative number'),
   handleErrors,
 ];
 
 // ── Expenses ──────────────────────────────────────────────────────────────────
 const expenseRules = [
   body('date').notEmpty().withMessage('Date is required').isISO8601().withMessage('Invalid date'),
-  body('amount').notEmpty().withMessage('Amount is required').isNumeric().withMessage('Amount must be a number'),
+  body('amount').notEmpty().withMessage('Amount is required').isFloat({ gt: 0 }).withMessage('Amount must be greater than 0'),
   body('category').optional().trim().isLength({ max: 60 }),
   body('description').optional().trim().isLength({ max: 255 }),
   body('paidBy').optional({ checkFalsy: true }).trim().isLength({ max: 100 }),

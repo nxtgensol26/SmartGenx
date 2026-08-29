@@ -37,6 +37,18 @@ router.post('/', authenticate, checkPermission, async (req, res) => {
     const b = req.body;
     const studentId = b.studentId || b.student_id;
 
+    // Validation: marks must be numeric, non-negative, and not exceed the max.
+    const max = Number(b.maxMarks ?? b.max_marks);
+    const obtained = Number(b.marksObtained ?? b.marks_obtained);
+    if (b.marksObtained != null || b.marks_obtained != null) {
+      if (!Number.isFinite(obtained) || obtained < 0) {
+        return res.status(400).json({ error: 'Marks obtained must be a non-negative number.' });
+      }
+      if (Number.isFinite(max) && max > 0 && obtained > max) {
+        return res.status(400).json({ error: `Marks obtained (${obtained}) cannot exceed maximum marks (${max}).` });
+      }
+    }
+
     // §8 — server-side authorization: a teacher may only enter marks for a
     // subject (and, when classes are assigned, a class) the Admin gave them.
     if (req.user.role === 'teacher') {

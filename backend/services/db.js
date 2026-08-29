@@ -7,7 +7,18 @@
 if ((process.env.DB_DRIVER || 'pg').toLowerCase() === 'sqlite') {
   module.exports = require('./db-sqlite');
 } else {
-  const { Pool } = require('pg');
+  const pg = require('pg');
+  const { Pool } = pg;
+
+  // ── DATE handling (fixes the "dates shift back one day" bug) ────────────────
+  // node-postgres parses a DATE column (OID 1082) into a JS Date at LOCAL
+  // midnight; JSON.stringify then emits it in UTC, so e.g. 2026-08-29 in IST
+  // becomes "2026-08-28T18:30:00.000Z" and the UI shows the previous day.
+  // Return DATE as the raw 'YYYY-MM-DD' string instead — no timezone shift,
+  // and it matches how the SQLite tier already returns dates.
+  pg.types.setTypeParser(1082, (v) => v);
+  // NUMERIC (OID 1700) already comes back as a string; leave as-is so money
+  // values keep full precision.
 
   // Pool sizing matters here because DATABASE_URL is a DIRECT connection
   // (db.<ref>.supabase.co:5432), which Supabase caps at a low total connection
