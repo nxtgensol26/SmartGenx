@@ -6,6 +6,19 @@ const REQUIRED_ENV = ['DATABASE_URL', 'JWT_SECRET'];
 const missing = REQUIRED_ENV.filter(k => !process.env[k]);
 if (missing.length) {
   console.error('[FATAL] Missing required environment variables:', missing.join(', '));
+  // ── Safe startup diagnostic (names only, NEVER values) ──────────────────────
+  // Helps distinguish "not set" from a name/whitespace/empty mismatch without
+  // ever exposing a secret. Lists env KEY NAMES (not values) that look relevant.
+  try {
+    const keys = Object.keys(process.env);
+    const relevant = keys.filter(k => /DATA|JWT|SECRET|URL|PG|POSTGRES|SUPA|DB_|RENDER|NODE_ENV|PORT/i.test(k)).sort();
+    console.error('[DIAG] total env keys:', keys.length);
+    console.error('[DIAG] relevant key NAMES present (values hidden):', JSON.stringify(relevant));
+    for (const k of REQUIRED_ENV) {
+      const raw = process.env[k];
+      console.error(`[DIAG] ${k}: present=${k in process.env} type=${typeof raw} length=${raw ? raw.length : 0}`);
+    }
+  } catch (e) { console.error('[DIAG] diagnostic error:', e.message); }
   process.exit(1);
 }
 if (process.env.JWT_SECRET.length < 32) {
