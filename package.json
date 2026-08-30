@@ -64,27 +64,23 @@
     "extends": null,
     "appId": "com.nxtgensol.smartgenx",
     "productName": "SmartGenX",
-    "directories": { "output": "release" },
+    "directories": {
+      "output": "release",
+      "buildResources": "build-resources"
+    },
     "npmRebuild": false,
     "asar": false,
     "files": [
       "desktop/**/*",
-      "backend/**/*",
-      "build/**/*",
-      ".env",
       "package.json",
-      "!backend/uploads/**",
-      "!backend/secure-uploads/**",
-      "!backend/data/**",
-      "!backend/**/*.db",
-      "!backend/**/*.db-wal",
-      "!backend/**/*.db-shm",
-      "!backend/**/*.sqlite",
       "!**/*.map"
     ],
     "win": {
-      "target": ["nsis"],
-      "artifactName": "SmartGenX-Setup-${version}.${ext}"
+      "target": [
+        "nsis"
+      ],
+      "artifactName": "SmartGenX-Setup-${version}.${ext}",
+      "icon": "build-resources/icon.ico"
     },
     "nsis": {
       "oneClick": false,

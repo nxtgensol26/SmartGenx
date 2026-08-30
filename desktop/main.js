@@ -29,6 +29,12 @@ app.disableHardwareAcceleration();
 
 const SERVER_PORT = 5000;
 const LOCAL_SERVER_URL = `http://localhost:${SERVER_PORT}`;
+// Production default: the shipped app is a THIN CLIENT of the hosted SmartGenX
+// cloud (React frontend on Render → Express API on Render → Supabase/Postgres).
+// No embedded server, no local database, no LAN/Wi-Fi dependency, no secrets in
+// the package. A school can still point at a self-hosted server via
+// File → Change Server…, which writes config.json and takes precedence.
+const CLOUD_APP_URL = (process.env.SGX_CLOUD_URL || 'https://smartgenx-web.onrender.com').replace(/\/+$/, '');
 const CONFIG_PATH = path.join(app.getPath('userData'), 'config.json');
 const SERVER_LOG_PATH = path.join(app.getPath('userData'), 'server.log');
 
@@ -122,27 +128,30 @@ function loadSetupScreen() {
 }
 
 async function loadApp() {
+  // Destination priority:
+  //   1. config.serverUrl — an explicit self-hosted server (File → Change Server…)
+  //   2. CLOUD_APP_URL    — the hosted SmartGenX cloud (production default)
   const { serverUrl } = readConfig();
-  if (serverUrl) {
-    // Thin-client mode: a hosted server was configured explicitly.
-    mainWindow.loadURL(serverUrl).catch(() => loadSetupScreen());
-    return;
-  }
+  const target = serverUrl || CLOUD_APP_URL;
+
   mainWindow.loadFile(path.join(__dirname, 'loading.html'));
-  const up = await ensureLocalServer();
-  if (!mainWindow) return; // window closed while waiting
-  if (up) {
-    mainWindow.loadURL(LOCAL_SERVER_URL).catch(() => loadSetupScreen());
-  } else {
+  // Give a brief splash, then load the live app. loadURL resolves once the page
+  // starts; a cold-started free instance can take ~30–50s on first open, which
+  // loadURL waits through. Only a hard failure (offline / DNS) falls back to the
+  // setup screen so the user can retry or enter a different server.
+  try {
+    await mainWindow.loadURL(target);
+  } catch {
+    if (!mainWindow) return;
     dialog.showMessageBox(mainWindow, {
       type: 'error',
-      title: 'SmartGenX could not start',
-      message: 'The SmartGenX server could not start on this computer.',
-      detail: `Most common cause: no internet connection (the database is online).\n\nDetails were written to:\n${SERVER_LOG_PATH}`,
-      buttons: ['Retry', 'Open Log', 'Quit'],
+      title: 'Could not reach SmartGenX',
+      message: 'SmartGenX could not connect to the server.',
+      detail: `Tried: ${target}\n\nMost common cause: no internet connection.\nYou can retry, or set a different server address.`,
+      buttons: ['Retry', 'Change Server…', 'Quit'],
     }).then(({ response }) => {
       if (response === 0) loadApp();
-      else if (response === 1) { shell.openPath(SERVER_LOG_PATH); app.quit(); }
+      else if (response === 1) loadSetupScreen();
       else app.quit();
     });
   }
