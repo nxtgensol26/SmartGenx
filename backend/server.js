@@ -188,55 +188,55 @@ const PORT = parseInt(process.env.PORT, 10) || parseInt(process.env.SERVER_PORT,
 const TEST_MODE = process.env.TEST_MODE === 'true'
   || (!process.env.STRIPE_SECRET_KEY && process.env.NODE_ENV !== 'production');
 
-// Verify DB connection before accepting traffic — with retry on transient DNS/network failures
-const tryConnect = async (attempt = 1, maxAttempts = 5) => {
+// ── Start accepting traffic IMMEDIATELY ───────────────────────────────────────
+// The process binds the port and serves /health right away, independent of the
+// database. This is a liveness signal (is the process up?) for health checks
+// (Render / UptimeRobot) — deliberately NOT gated on DB connectivity so a
+// transient DB outage never flips the monitor to DOWN or restarts the service.
+app.listen(PORT, '0.0.0.0', () => {
+  console.log('');
+  console.log('  ╔════════════════════════════════════════════════════════════╗');
+  console.log(`  ║  SmartGenX server running on port ${String(PORT).padEnd(24)} ║`);
+  console.log('  ╠════════════════════════════════════════════════════════════╣');
+  if (TEST_MODE) {
+    console.log('  ║  ⚠  TEST MODE — schools auto-activate on register          ║');
+    console.log('  ║      Stripe payment is bypassed. DO NOT use in production.║');
+  } else {
+    console.log('  ║  ✓  PRODUCTION MODE — Stripe payment required to activate ║');
+  }
+  console.log(`  ║  Environment: ${(process.env.NODE_ENV||'development').padEnd(45)} ║`);
+  console.log('  ╚════════════════════════════════════════════════════════════╝');
+  console.log('');
+  startScheduler();
+  startAutomationScheduler();
+
+  // LAN discovery: when running on the Admin's PC (embedded in the desktop
+  // app, or in dev), advertise _smartgenx._tcp so the Teacher mobile app
+  // finds this server on the school WiFi without typing an IP.
+  // Never enabled on a hosted/production server.
+  if (process.env.SGX_LAN_DISCOVERY === '1' || process.env.NODE_ENV !== 'production') {
+    try {
+      require('./services/discovery').advertise({ port: PORT, schoolId: 'smartgenx' });
+    } catch (e) {
+      console.warn('[discovery] LAN advertising unavailable:', e.message);
+    }
+  }
+});
+
+// ── Connect to PostgreSQL in the background (readiness) ────────────────────────
+// Retries indefinitely with capped backoff. A DB outage logs but never exits the
+// process, so /health stays 200 while the pool recovers. (REQUIRED_ENV validation
+// above still hard-fails at startup if DATABASE_URL/JWT_SECRET are missing.)
+const connectDb = async (attempt = 1) => {
   try {
     await pool.query('SELECT 1');
     console.log('[DB] PostgreSQL connected successfully');
-    app.listen(PORT, '0.0.0.0', () => {
-      console.log('');
-      console.log('  ╔════════════════════════════════════════════════════════════╗');
-      console.log(`  ║  SmartGenX server running on port ${String(PORT).padEnd(24)} ║`);
-      console.log('  ╠════════════════════════════════════════════════════════════╣');
-      if (TEST_MODE) {
-        console.log('  ║  ⚠  TEST MODE — schools auto-activate on register          ║');
-        console.log('  ║      Stripe payment is bypassed. DO NOT use in production.║');
-      } else {
-        console.log('  ║  ✓  PRODUCTION MODE — Stripe payment required to activate ║');
-      }
-      console.log(`  ║  Environment: ${(process.env.NODE_ENV||'development').padEnd(45)} ║`);
-      console.log('  ╚════════════════════════════════════════════════════════════╝');
-      console.log('');
-      startScheduler();
-      startAutomationScheduler();
-
-      // LAN discovery: when running on the Admin's PC (embedded in the desktop
-      // app, or in dev), advertise _smartgenx._tcp so the Teacher mobile app
-      // finds this server on the school WiFi without typing an IP.
-      // Never enabled on a hosted/production server.
-      if (process.env.SGX_LAN_DISCOVERY === '1' || process.env.NODE_ENV !== 'production') {
-        try {
-          require('./services/discovery').advertise({ port: PORT, schoolId: 'smartgenx' });
-        } catch (e) {
-          console.warn('[discovery] LAN advertising unavailable:', e.message);
-        }
-      }
-    });
   } catch (err) {
-    const isTransient = err.code === 'ENOTFOUND' || err.code === 'ETIMEDOUT' || err.code === 'ECONNRESET';
-    if (isTransient && attempt < maxAttempts) {
-      const delay = Math.min(2000 * attempt, 8000);
-      console.warn(`[DB] Connection attempt ${attempt}/${maxAttempts} failed: ${err.message}. Retrying in ${delay}ms…`);
-      setTimeout(() => tryConnect(attempt + 1, maxAttempts), delay);
-      return;
-    }
-    console.error('[FATAL] Cannot connect to PostgreSQL:', err.message);
-    process.exit(1);
+    const delay = Math.min(2000 * attempt, 15000);
+    console.warn(`[DB] connection attempt ${attempt} failed: ${err.message}. Retrying in ${delay}ms…`);
+    setTimeout(() => connectDb(attempt + 1), delay);
   }
 };
-tryConnect().catch(err => {
-  console.error('[FATAL]', err.message);
-  process.exit(1);
-});
+connectDb();
 
 module.exports = app;
