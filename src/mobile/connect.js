@@ -56,6 +56,55 @@ export function getAdminBase() {
   return localStorage.getItem('sgx_api_base') || null;
 }
 
+/** The base URL the app will actually call: manual override, else the cloud API. */
+export function currentApiBase() {
+  return getAdminBase() || PROD_API_URL || '';
+}
+
+// Is the SmartGenX API itself reachable AND healthy? (real request, not navigator.onLine)
+async function probeApiHealth(base, timeoutMs = 6000) {
+  if (!base) return false;
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), timeoutMs);
+    const r = await fetch(`${base.replace(/\/+$/, '')}/api/health`, { signal: ctrl.signal, cache: 'no-store' });
+    clearTimeout(t);
+    if (!r.ok) return false;
+    const j = await r.json().catch(() => null);
+    return !!(j && j.status === 'ok');
+  } catch { return false; }
+}
+
+// Is the phone actually on the Internet? Uses an opaque (no-cors) request to a
+// well-known 204 endpoint — resolves iff a network path exists, regardless of CORS.
+async function probeInternet(timeoutMs = 5000) {
+  const urls = ['https://www.gstatic.com/generate_204', 'https://clients3.google.com/generate_204'];
+  for (const u of urls) {
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), timeoutMs);
+      await fetch(u, { mode: 'no-cors', cache: 'no-store', signal: ctrl.signal });
+      clearTimeout(t);
+      return true; // a resolved fetch (even opaque) means the network is reachable
+    } catch { /* try next */ }
+  }
+  return false;
+}
+
+/**
+ * Proper connectivity diagnosis (§8) — never conflates "no Internet" with
+ * "server down". Returns one of:
+ *   'connected'  — Internet up AND SmartGenX API healthy
+ *   'server-down'— Internet up but the API is unreachable/unhealthy
+ *   'no-internet'— the device has no Internet at all
+ */
+export async function diagnoseConnection() {
+  const base = currentApiBase();
+  if (await probeApiHealth(base)) return 'connected';
+  if (await probeInternet()) return 'server-down';
+  return 'no-internet';
+}
+
 const SCAN_PORT = 5000; // the Admin server's port
 
 // Is this URL the SmartGenX Admin server? (public /api/health signature)

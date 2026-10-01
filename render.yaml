@@ -10,7 +10,7 @@ services:
     runtime: node
     plan: free
     region: singapore            # closest of Render's regions to India (ap users)
-    branch: master
+    branch: main                 # GitHub default branch (also what the live service tracks)
     buildCommand: npm install
     startCommand: node backend/server.js
     healthCheckPath: /health

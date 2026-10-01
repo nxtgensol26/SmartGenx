@@ -5,6 +5,7 @@ import Sidebar from './components/Sidebar';
 import UpgradePage from './components/UpgradePage';
 import SplashScreen from './components/SplashScreen';
 import NotificationBell from './components/NotificationBell';
+import GlobalSearch from './components/GlobalSearch';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Pricing from './pages/Pricing';
@@ -32,6 +33,7 @@ import AdminReports from './pages/admin/Reports';
 import AdminTemplateEditor from './pages/admin/TemplateEditor';
 import AdminAnnouncements from './pages/admin/Announcements';
 import AdminMessages from './pages/admin/Messages';
+import AdminMessaging from './pages/admin/Messaging';
 import AdminSettings from './pages/admin/Settings';
 import AdminExpenses from './pages/admin/Expenses';
 import AdminMarks from './pages/admin/Marks';
@@ -45,6 +47,8 @@ import TeacherDashboard from './pages/teacher/Dashboard';
 import TeacherAttendance from './pages/teacher/Attendance';
 import TeacherMarks from './pages/teacher/Marks';
 import TeacherHomework from './pages/teacher/Homework';
+// Cashier
+import CashierDashboard from './pages/cashier/Dashboard';
 
 const getUser = () => {
   try { return JSON.parse(localStorage.getItem('sgx_user')); } catch { return null; }
@@ -67,6 +71,7 @@ const AppLayout = ({ children }) => {
   return (
     <div className="flex h-screen overflow-hidden bg-bg">
       <Sidebar />
+      {user?.role === 'admin' && <GlobalSearch />}
       {(user?.role === 'admin' || user?.role === 'teacher') && <NotificationBell />}
       <main className="flex-1 overflow-y-auto light-main flex flex-col">
         <div className="flex-1">{children}</div>
@@ -146,6 +151,7 @@ export default function App() {
         <Route path="/admin/expenses"      element={<ProtectedRoute roles={['admin']}><AppLayout><AdminExpenses /></AppLayout></ProtectedRoute>} />
         <Route path="/admin/announcements" element={<ProtectedRoute roles={['admin']}><AppLayout><AdminAnnouncements /></AppLayout></ProtectedRoute>} />
         <Route path="/admin/messages"     element={<ProtectedRoute roles={['admin']}><AppLayout><AdminMessages /></AppLayout></ProtectedRoute>} />
+        <Route path="/admin/messaging"    element={<ProtectedRoute roles={['admin']}><AppLayout><AdminMessaging /></AppLayout></ProtectedRoute>} />
         <Route path="/admin/settings"     element={<ProtectedRoute roles={['admin']}><AppLayout><AdminSettings /></AppLayout></ProtectedRoute>} />
 
         {/* Teacher */}
@@ -153,6 +159,10 @@ export default function App() {
         <Route path="/teacher/attendance" element={<ProtectedRoute roles={['teacher']}><AppLayout><TeacherAttendance /></AppLayout></ProtectedRoute>} />
         <Route path="/teacher/marks"      element={<ProtectedRoute roles={['teacher']}><AppLayout><TeacherMarks /></AppLayout></ProtectedRoute>} />
         <Route path="/teacher/homework"   element={<ProtectedRoute roles={['teacher']}><AppLayout><TeacherHomework /></AppLayout></ProtectedRoute>} />
+
+        {/* Cashier — fee collection only (server enforces requireCashier) */}
+        <Route path="/cashier/dashboard" element={<ProtectedRoute roles={['cashier']}><AppLayout><CashierDashboard /></AppLayout></ProtectedRoute>} />
+        <Route path="/cashier/fees"      element={<ProtectedRoute roles={['cashier']}><AppLayout><CashierDashboard /></AppLayout></ProtectedRoute>} />
 
         {/* Parent */}
         <Route path="/parent/dashboard" element={<ProtectedRoute roles={['parent']}><AppLayout><ParentDashboard /></AppLayout></ProtectedRoute>} />
@@ -171,6 +181,7 @@ function RoleRedirect() {
   if (user.role === 'superadmin') return <Navigate to="/superadmin/dashboard" replace />;
   if (user.role === 'admin')      return <Navigate to="/admin/dashboard" replace />;
   if (user.role === 'teacher')    return <Navigate to="/teacher/dashboard" replace />;
+  if (user.role === 'cashier')    return <Navigate to="/cashier/dashboard" replace />;
   if (user.role === 'parent')     return <Navigate to="/parent/dashboard" replace />;
   return <Navigate to="/login" replace />;
 }

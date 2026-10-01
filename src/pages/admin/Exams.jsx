@@ -18,6 +18,36 @@ const EMPTY_EXAM = { examType: '', name: '', description: '', startDate: '', end
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const PERIODS = ['Period 1', 'Period 2', 'Period 3', 'Period 4', 'Period 5', 'Period 6'];
 
+// ── Timetable subject colour system ───────────────────────────────────────────
+// Every subject gets a distinct LIGHT PASTEL background + matching dark text +
+// matching border, so each cell is instantly distinguishable. Known subjects map
+// to fixed colours; any other subject is hashed to a stable slot in the palette.
+const SUBJECT_PALETTE = [
+  { bg: '#F3E8FF', text: '#7C3AED', border: '#C4B5FD' }, // violet
+  { bg: '#E0F2FE', text: '#0284C7', border: '#7DD3FC' }, // sky
+  { bg: '#DCFCE7', text: '#16A34A', border: '#86EFAC' }, // green
+  { bg: '#FFF7ED', text: '#EA580C', border: '#FDBA74' }, // orange
+  { bg: '#ECFEFF', text: '#0891B2', border: '#67E8F9' }, // cyan
+  { bg: '#FCE7F3', text: '#DB2777', border: '#F9A8D4' }, // pink
+  { bg: '#FEF9C3', text: '#CA8A04', border: '#FDE047' }, // amber
+  { bg: '#FEE2E2', text: '#DC2626', border: '#FCA5A5' }, // red
+  { bg: '#E0E7FF', text: '#4338CA', border: '#A5B4FC' }, // indigo
+];
+const EMPTY_CELL = { bg: '#F8FAFC', text: '#64748B', border: '#CBD5E1' };
+const KNOWN_SUBJECTS = {
+  mathematics: 0, math: 0, maths: 0, physics: 1, english: 2, chemistry: 3,
+  urdu: 4, computer: 5, 'computer science': 5, biology: 6, science: 1,
+  hindi: 7, 'social studies': 8, history: 3, geography: 2,
+};
+const subjectColor = (subject) => {
+  const k = String(subject || '').trim().toLowerCase();
+  if (!k) return EMPTY_CELL;
+  if (k in KNOWN_SUBJECTS) return SUBJECT_PALETTE[KNOWN_SUBJECTS[k]];
+  let h = 0;
+  for (let i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) >>> 0;
+  return SUBJECT_PALETTE[h % SUBJECT_PALETTE.length];
+};
+
 const getUser = () => { try { return JSON.parse(localStorage.getItem('sgx_user')); } catch { return null; } };
 
 export default function AdminExams() {
@@ -247,10 +277,10 @@ export default function AdminExams() {
           ) : (
             <div className="card p-0 overflow-hidden">
               {/* Header */}
-              <div style={{ background:'rgba(99,102,241,0.12)', borderBottom:'1px solid rgba(99,102,241,0.2)', padding:'12px 16px', display:'flex', alignItems:'center', justifyContent:'space-between' }}>
+              <div style={{ background:'#eef2ff', borderBottom:'1px solid #c7d2fe', padding:'12px 16px', display:'flex', alignItems:'center', justifyContent:'space-between' }}>
                 <div>
-                  <div className="font-semibold text-slate-200">{selectedExam.name}</div>
-                  <div className="text-xs text-slate-400 mt-0.5">{selectedExam.startDate?.slice(0,10)} – {selectedExam.endDate?.slice(0,10)}</div>
+                  <div style={{ fontWeight:700, color:'#1e293b', fontSize:15 }}>{selectedExam.name}</div>
+                  <div style={{ fontSize:12, color:'#64748b', marginTop:2 }}>{selectedExam.startDate?.slice(0,10)} – {selectedExam.endDate?.slice(0,10)}</div>
                 </div>
                 <button onClick={saveTimetable} disabled={ttSaving} className="btn-primary flex items-center gap-1.5 text-xs py-1.5 px-3">
                   <Save size={13}/> {ttSaving ? 'Saving...' : 'Save Timetable'}
@@ -258,45 +288,56 @@ export default function AdminExams() {
               </div>
 
               <div style={{ overflowX: 'auto' }}>
+                <style>{`
+                  .tt-cell { transition: box-shadow .15s ease, border-color .15s ease; }
+                  .tt-cell:hover { box-shadow: 0 4px 14px rgba(67,56,202,0.14); }
+                  .tt-field { outline: none; transition: border-color .15s ease, box-shadow .15s ease; }
+                  .tt-field:focus { border-color:#6366f1 !important; box-shadow: 0 0 0 3px rgba(99,102,241,0.22); }
+                  .tt-field::placeholder { color:#64748B; }
+                `}</style>
                 <table style={{ width:'100%', borderCollapse:'collapse', fontSize:12 }}>
                   <thead>
-                    <tr style={{ background:'rgba(30,32,68,0.8)' }}>
-                      <th style={{ padding:'10px 14px', textAlign:'left', color:'#6366f1', fontWeight:700, fontSize:11, textTransform:'uppercase', letterSpacing:'0.05em', borderBottom:'1px solid rgba(99,102,241,0.15)', minWidth:90 }}>Day</th>
+                    <tr style={{ background:'linear-gradient(90deg,#4338CA,#6366F1)' }}>
+                      <th style={{ padding:'12px 14px', textAlign:'left', color:'#ffffff', fontWeight:700, fontSize:11, textTransform:'uppercase', letterSpacing:'0.06em', minWidth:90 }}>Day</th>
                       {PERIODS.map(p => (
-                        <th key={p} style={{ padding:'10px 8px', textAlign:'center', color:'#6366f1', fontWeight:700, fontSize:11, textTransform:'uppercase', letterSpacing:'0.05em', borderBottom:'1px solid rgba(99,102,241,0.15)', minWidth:130 }}>{p}</th>
+                        <th key={p} style={{ padding:'12px 8px', textAlign:'center', color:'#ffffff', fontWeight:700, fontSize:11, textTransform:'uppercase', letterSpacing:'0.06em', minWidth:130 }}>{p}</th>
                       ))}
                     </tr>
                   </thead>
                   <tbody>
                     {DAYS.map((day, di) => (
-                      <tr key={day} style={{ borderBottom:'1px solid rgba(99,102,241,0.08)' }}>
-                        <td style={{ padding:'8px 14px', fontWeight:600, color:'#3730a3', fontSize:12, background:'rgba(99,102,241,0.04)', whiteSpace:'nowrap' }}>{day}</td>
+                      <tr key={day} style={{ borderBottom:'1px solid #eef2f7' }}>
+                        <td style={{ padding:'8px 14px', fontWeight:700, color:'#4338CA', fontSize:12.5, background:'#ffffff', borderRight:'2px solid #e0e7ff', whiteSpace:'nowrap' }}>{day}</td>
                         {PERIODS.map(period => {
                           const key = `${day}__${period}`;
                           const cell = timetable[key] || {};
+                          const c = subjectColor(cell.subject);
                           return (
                             <td key={period} style={{ padding:'6px', verticalAlign:'top' }}>
-                              <div style={{ background:'rgba(15,17,40,0.5)', border:'1px solid rgba(99,102,241,0.12)', borderRadius:8, padding:'6px 8px', minHeight:72, display:'flex', flexDirection:'column', gap:4 }}>
+                              <div className="tt-cell" style={{ background:c.bg, border:`1.5px solid ${c.border}`, borderRadius:12, padding:'8px 9px', minHeight:76, display:'flex', flexDirection:'column', gap:5, boxShadow:'0 1px 3px rgba(15,23,42,0.06)' }}>
                                 <select
+                                  className="tt-field"
                                   value={cell.subject || ''}
                                   onChange={e => setCell(day, period, 'subject', e.target.value)}
-                                  style={{ background:'rgba(15,17,40,0.7)', border:'1px solid rgba(99,102,241,0.2)', borderRadius:6, color: cell.subject ? '#e2e8f0' : '#475569', fontSize:11, padding:'3px 6px', width:'100%' }}
+                                  style={{ background:'#ffffff', border:`1px solid ${c.border}`, borderRadius:8, color: cell.subject ? c.text : '#64748B', fontWeight: cell.subject ? 700 : 500, fontSize:11.5, padding:'5px 7px', width:'100%', cursor:'pointer' }}
                                 >
                                   <option value="">— Subject —</option>
                                   {subjects.map(s => <option key={s} value={s}>{s}</option>)}
                                 </select>
                                 <input
                                   type="time"
+                                  className="tt-field"
                                   value={cell.time || ''}
                                   onChange={e => setCell(day, period, 'time', e.target.value)}
                                   title="Start time"
-                                  style={{ background:'rgba(15,17,40,0.7)', border:'1px solid rgba(99,102,241,0.15)', borderRadius:6, color:'#475569', fontSize:10, padding:'3px 6px', width:'100%' }}
+                                  style={{ background:'#ffffff', border:'1px solid #CBD5E1', borderRadius:8, color:'#334155', fontSize:11, padding:'5px 7px', width:'100%', colorScheme:'light' }}
                                 />
                                 <input
+                                  className="tt-field"
                                   value={cell.invigilator || ''}
                                   onChange={e => setCell(day, period, 'invigilator', e.target.value)}
                                   placeholder="Invigilator"
-                                  style={{ background:'rgba(15,17,40,0.7)', border:'1px solid rgba(99,102,241,0.15)', borderRadius:6, color:'#475569', fontSize:10, padding:'3px 6px', width:'100%' }}
+                                  style={{ background:'#ffffff', border:'1px solid #CBD5E1', borderRadius:8, color:'#334155', fontSize:11, padding:'5px 7px', width:'100%' }}
                                 />
                               </div>
                             </td>

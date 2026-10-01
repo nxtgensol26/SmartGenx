@@ -2,7 +2,7 @@ const router = require('express').Router();
 const path = require('path');
 const fs = require('fs');
 const { db, normalize, normalizeAll } = require('../services/dbRouter');
-const { authenticate, requireAdmin, requireTeacher } = require('../middleware/auth');
+const { authenticate, requireAdmin, requireTeacher, requireStaff, requireCashier } = require('../middleware/auth');
 const { buildSet } = require('../services/db');
 const { uploadPhoto, uploadSecureDocument, handleUploadError, SECURE_UPLOAD_BASE } = require('../middleware/upload');
 const { studentRules, validId } = require('../middleware/validate');
@@ -214,7 +214,7 @@ router.post('/manual-move', authenticate, requireAdmin, async (req, res) => {
 
 // GET /api/students — supports search by name/admissionNo/rollNo (q), mobile,
 // aadhaar, PEN, and class (section 12).
-router.get('/', authenticate, requireTeacher, async (req, res) => {
+router.get('/', authenticate, requireStaff, async (req, res) => {
   try {
     const { schoolId, role, assignedClasses } = req.user;
     const { q, mobile, aadhaar, pen, class: cls } = req.query;
@@ -246,7 +246,7 @@ router.get('/', authenticate, requireTeacher, async (req, res) => {
 });
 
 // GET /api/students/:id
-router.get('/:id', authenticate, requireAdmin, async (req, res) => {
+router.get('/:id', authenticate, requireCashier, async (req, res) => {
   try {
     const { rows } = await db.query('SELECT * FROM students WHERE id=$1 AND school_id=$2', [req.params.id, req.user.schoolId]);
     if (!rows[0]) return res.status(404).json({ error: 'Not found' });

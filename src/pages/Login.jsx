@@ -3,7 +3,8 @@ import { useNavigate, Link } from 'react-router-dom';
 import { Eye, EyeOff, LogIn, PlusCircle } from 'lucide-react';
 import api from '../api';
 import toast from 'react-hot-toast';
-import { isNativePlatform, getAdminBase, setAdminBaseFromInput, ensureAdminConnection, hasProductionBackend, PROD_API_URL } from '../mobile/connect';
+import { isNativePlatform, getAdminBase, setAdminBaseFromInput, ensureAdminConnection, hasProductionBackend, PROD_API_URL, diagnoseConnection } from '../mobile/connect';
+import BrandLogo from '../components/BrandLogo';
 
 const inputStyle = {
   width: '100%', padding: '10px 14px', borderRadius: 12, fontSize: 13, fontWeight: 500,
@@ -20,7 +21,18 @@ export default function Login() {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [serverIp, setServerIp] = useState('');
   const [scanning, setScanning] = useState(false);
+  const [connStatus, setConnStatus] = useState('checking'); // checking | connected | server-down | no-internet
   const [, setTick] = useState(0); // bump to refresh the "School server" display
+
+  // Production (cloud) build: actively diagnose connectivity so we never show a
+  // false "No Internet" when the phone is online but the API is down (§8).
+  const runDiagnose = () => {
+    setConnStatus('checking');
+    diagnoseConnection().then(setConnStatus).catch(() => setConnStatus('no-internet'));
+  };
+  useEffect(() => {
+    if (isNativePlatform() && hasProductionBackend() && !getAdminBase()) runDiagnose();
+  }, []);
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
@@ -60,9 +72,10 @@ export default function Login() {
     setLoading(true);
     try {
       const { data } = await api.post('/auth/login', form);
-      // The mobile (Capacitor) app is the TEACHER app only — admins use the desktop.
-      if (isNativePlatform() && data.user.role !== 'teacher') {
-        toast.error('This app is for teacher accounts. Admins, please use the desktop app.');
+      // The mobile (Capacitor) app supports staff roles — teacher, admin and
+      // cashier. Superadmin (platform owner) and parent use their own surfaces.
+      if (isNativePlatform() && !['teacher', 'admin', 'cashier'].includes(data.user.role)) {
+        toast.error('This account cannot sign in on the mobile app.');
         setLoading(false);
         return;
       }
@@ -83,6 +96,7 @@ export default function Login() {
       const role = data.user.role;
       if (role === 'superadmin') navigate('/superadmin/dashboard');
       else if (role === 'admin') navigate('/admin/dashboard');
+      else if (role === 'cashier') navigate('/cashier/dashboard');
       else if (role === 'parent') navigate('/parent/dashboard');
       else navigate('/teacher/dashboard');
     } catch (err) {
@@ -106,23 +120,10 @@ export default function Login() {
       backgroundImage: 'radial-gradient(ellipse 70% 55% at 15% 0%,rgba(99,102,241,0.10) 0%,transparent 60%),radial-gradient(ellipse 60% 50% at 85% 100%,rgba(139,92,246,0.08) 0%,transparent 60%)',
     }}>
       <div style={{ width: '100%', maxWidth: 380 }} className="fade-in">
-        {/* Brand */}
-        <div style={{ textAlign: 'center', marginBottom: 32 }}>
-          <div style={{
-            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-            width: 60, height: 60, borderRadius: 18, marginBottom: 14,
-            background: 'linear-gradient(135deg,#6366f1,#8b5cf6)',
-            boxShadow: '0 8px 24px rgba(99,102,241,0.35)',
-          }}>
-            <span style={{ color: '#fff', fontWeight: 900, fontSize: 20, fontFamily: 'Plus Jakarta Sans' }}>SX</span>
-          </div>
-          <div style={{
-            fontSize: 28, fontWeight: 900, letterSpacing: '-0.03em', fontFamily: 'Plus Jakarta Sans',
-            background: 'linear-gradient(135deg,#6366f1,#a855f7)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
-          }}>
-            SmartGenX
-          </div>
-          <div style={{ fontSize: 12, color: '#64748b', marginTop: 4, fontWeight: 500 }}>Smart School Management System</div>
+        {/* Brand — official SmartGenX logo (centralized in BrandLogo) */}
+        <div style={{ textAlign: 'center', marginBottom: 26 }}>
+          <BrandLogo variant="full" width={252} style={{ margin: '0 auto 4px' }} />
+          <div style={{ fontSize: 12, color: '#64748b', marginTop: 2, fontWeight: 500 }}>Smart School Management System</div>
         </div>
 
         {/* Form card — flat, solid white */}
@@ -199,16 +200,34 @@ export default function Login() {
             Dev/on-prem (no cloud API): keep the LAN scan + manual entry. */}
         {isNativePlatform() && hasProductionBackend() && !getAdminBase() && (
           <div style={{ marginTop: 10, background: '#ffffff', border: '1px solid #e8edf5', borderRadius: 12, padding: '10px 14px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-              <div style={{ fontSize: 12, color: '#16a34a', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span style={{ width: 8, height: 8, borderRadius: 99, background: '#16a34a', display: 'inline-block' }} />
-                Connected to SmartGenX
-              </div>
-              <button type="button" onClick={() => setShowAdvanced(v => !v)}
-                style={{ fontSize: 10.5, fontWeight: 600, color: '#94a3b8', background: 'none', border: 'none', cursor: 'pointer' }}>
-                {showAdvanced ? 'Hide' : 'Advanced'}
-              </button>
-            </div>
+            {(() => {
+              const S = {
+                checking:     { c: '#6366f1', t: 'Checking connection…' },
+                connected:    { c: '#16a34a', t: 'Connected to SmartGenX' },
+                'server-down':{ c: '#d97706', t: 'Internet connected, but SmartGenX server is unavailable.' },
+                'no-internet':{ c: '#dc2626', t: 'No Internet connection.' },
+              }[connStatus] || { c: '#6366f1', t: 'Checking connection…' };
+              return (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                  <div style={{ fontSize: 12, color: S.c, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 }}>
+                    <span style={{ width: 8, height: 8, borderRadius: 99, background: S.c, display: 'inline-block', flexShrink: 0 }} />
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{S.t}</span>
+                  </div>
+                  <div style={{ display: 'flex', gap: 10, flexShrink: 0 }}>
+                    {connStatus !== 'connected' && connStatus !== 'checking' && (
+                      <button type="button" onClick={runDiagnose}
+                        style={{ fontSize: 10.5, fontWeight: 700, color: '#6366f1', background: 'none', border: 'none', cursor: 'pointer' }}>
+                        Retry
+                      </button>
+                    )}
+                    <button type="button" onClick={() => setShowAdvanced(v => !v)}
+                      style={{ fontSize: 10.5, fontWeight: 600, color: '#94a3b8', background: 'none', border: 'none', cursor: 'pointer' }}>
+                      {showAdvanced ? 'Hide' : 'Advanced'}
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
             {showAdvanced && (
               <div style={{ marginTop: 8 }}>
                 <p style={{ fontSize: 10.5, color: '#94a3b8', marginBottom: 6 }}>Connect to a local/on-prem server instead (optional):</p>

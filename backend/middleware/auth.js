@@ -1,7 +1,7 @@
 const jwt = require('jsonwebtoken');
 
 // Valid roles in the system
-const VALID_ROLES = ['superadmin', 'admin', 'teacher', 'parent'];
+const VALID_ROLES = ['superadmin', 'admin', 'teacher', 'cashier', 'parent'];
 
 /**
  * Verify JWT and attach decoded payload to req.user.
@@ -72,5 +72,9 @@ const requireRole = (...roles) => (req, res, next) => {
 const requireAdmin   = requireRole('admin', 'superadmin');
 const requireTeacher = requireRole('teacher', 'admin', 'superadmin');
 const requireParent  = requireRole('parent');
+// Fee/finance operations: cashier, plus admins/superadmins.
+const requireCashier = requireRole('cashier', 'admin', 'superadmin');
+// Read student records for finance/teaching (cashier is NOT class-scoped).
+const requireStaff   = requireRole('cashier', 'teacher', 'admin', 'superadmin');
 
-module.exports = { authenticate, requireRole, requireAdmin, requireTeacher, requireParent };
+module.exports = { authenticate, requireRole, requireAdmin, requireTeacher, requireParent, requireCashier, requireStaff };

@@ -1,10 +1,11 @@
 const router = require('express').Router();
 const { db, normalize, normalizeAll } = require('../services/dbRouter');
-const { authenticate, requireAdmin } = require('../middleware/auth');
+const { authenticate, requireAdmin, requireCashier } = require('../middleware/auth');
 const { buildSet } = require('../services/db');
 const { sendWhatsApp } = require('../services/reminderScheduler');
 const { formatDate } = require('../services/dateFormat');
 const { notify } = require('../services/notify');
+const messaging = require('../services/messaging');
 
 // ── Dynamic payment-method fields (section 4) ───────────────────────────────
 // Cash needs nothing extra; every other mode has mandatory method-specific
@@ -58,10 +59,32 @@ async function notifyFeePaid(schoolId, fee, amountPaid) {
 
     // Attempt actual delivery from the school's configured WhatsApp sender (no-op if Twilio not set up).
     if (student.parent_whats_app) await sendWhatsApp(student.parent_whats_app, msg);
+
+    // SMS Horizon RCS/SMS fee-payment confirmation (separate channel, parent SMS
+    // number). No-ops cleanly if the school hasn't configured/enabled the gateway
+    // or mapped a feePaymentConfirmation template. Idempotent per receipt so a
+    // retry/double-submit never double-sends. Never throws.
+    const lastReceipt = (fee.receipts || []).slice(-1)[0] || {};
+    await messaging.sendSchoolMessage({
+      schoolId,
+      eventType: 'feePaymentConfirmation',
+      recipient: { mobile: student.parent_phone, name: student.name, entityId: fee.student_id },
+      variables: {
+        student: student.name,
+        amount: amt,
+        balance,
+        receipt: lastReceipt.receiptNo || '',
+        date: formatDate(lastReceipt.paidOn || new Date().toISOString()),
+        school: schoolName,
+      },
+      entityId: fee.student_id,
+      period: lastReceipt.receiptNo || `paid-${amt}`,   // idempotency scope
+      referenceId: lastReceipt.receiptNo || undefined,
+    }).catch(() => {});
   } catch (_) { /* best-effort — swallow */ }
 }
 
-router.get('/', authenticate, requireAdmin, async (req, res) => {
+router.get('/', authenticate, requireCashier, async (req, res) => {
   try {
     const { class: cls, status, term, studentId } = req.query;
     let q = 'SELECT * FROM fees WHERE school_id=$1';
@@ -77,7 +100,7 @@ router.get('/', authenticate, requireAdmin, async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-router.get('/defaulters', authenticate, requireAdmin, async (req, res) => {
+router.get('/defaulters', authenticate, requireCashier, async (req, res) => {
   try {
     const { rows } = await db.query(
       "SELECT * FROM fees WHERE school_id=$1 AND status!='paid' ORDER BY balance DESC",
@@ -87,7 +110,7 @@ router.get('/defaulters', authenticate, requireAdmin, async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-router.get('/:id', authenticate, requireAdmin, async (req, res) => {
+router.get('/:id', authenticate, requireCashier, async (req, res) => {
   try {
     const { rows } = await db.query('SELECT * FROM fees WHERE id=$1 AND school_id=$2', [req.params.id, req.user.schoolId]);
     if (!rows[0]) return res.status(404).json({ error: 'Not found' });
@@ -95,7 +118,7 @@ router.get('/:id', authenticate, requireAdmin, async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-router.post('/', authenticate, requireAdmin, async (req, res) => {
+router.post('/', authenticate, requireCashier, async (req, res) => {
   try {
     const b = req.body;
     const paidAmt = Number(b.totalPaid ?? b.total_paid ?? 0);
@@ -139,7 +162,7 @@ router.post('/', authenticate, requireAdmin, async (req, res) => {
   } catch (err) { res.status(400).json({ error: err.message }); }
 });
 
-router.put('/:id', authenticate, requireAdmin, async (req, res) => {
+router.put('/:id', authenticate, requireCashier, async (req, res) => {
   try {
     const b = req.body;
     const map = {
@@ -163,7 +186,7 @@ router.put('/:id', authenticate, requireAdmin, async (req, res) => {
   } catch (err) { res.status(400).json({ error: err.message }); }
 });
 
-router.post('/:id/receipt', authenticate, requireAdmin, async (req, res) => {
+router.post('/:id/receipt', authenticate, requireCashier, async (req, res) => {
   try {
     const { amount, mode, remark, paymentDetails } = req.body;
     const validationError = validatePaymentDetails(mode, paymentDetails);
@@ -243,7 +266,7 @@ router.post('/:id/receipts/:receiptNo/reverse', authenticate, requireAdmin, asyn
 // and hand it to the school's configured automation webhook (e.g. an n8n
 // workflow). This app never talks to a WhatsApp provider directly — the
 // webhook's own automation is responsible for the actual send.
-router.post('/:id/whatsapp-receipt', authenticate, requireAdmin, async (req, res) => {
+router.post('/:id/whatsapp-receipt', authenticate, requireCashier, async (req, res) => {
   try {
     const { rows: feeRows } = await db.query('SELECT * FROM fees WHERE id=$1 AND school_id=$2', [req.params.id, req.user.schoolId]);
     const fee = feeRows[0];

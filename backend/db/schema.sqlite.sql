@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS schools (
   stripe_session_id      TEXT,
   student_count          INTEGER DEFAULT 0,
   twilio_config          TEXT DEFAULT '{}',
+  messaging_config       TEXT DEFAULT '{}',   -- SMS Horizon gateway (JSON); apiKey server-only, never returned in full
   activities             TEXT DEFAULT '[]',
   academic_year          TEXT,
   website                TEXT,
@@ -471,6 +472,41 @@ CREATE TABLE IF NOT EXISTS notifications (
   created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 CREATE INDEX IF NOT EXISTS idx_notifications_school ON notifications(school_id, created_at);
+
+-- ── Messaging (SMS Horizon RCS/SMS) — delivery log + audit (local-only) ─────────
+CREATE TABLE IF NOT EXISTS message_logs (
+  id                  TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+  school_id           TEXT NOT NULL REFERENCES schools(school_id) ON DELETE CASCADE,
+  provider            TEXT NOT NULL DEFAULT 'smshorizon',
+  event_type          TEXT,
+  template            TEXT,
+  recipient           TEXT,
+  recipient_name      TEXT,
+  entity_id           TEXT,
+  reference_id        TEXT,
+  idempotency_key     TEXT,
+  status              TEXT NOT NULL DEFAULT 'queued',
+  provider_message_id TEXT,
+  error               TEXT,
+  variables           TEXT DEFAULT '{}',
+  created_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_message_logs_school ON message_logs(school_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_message_logs_status ON message_logs(school_id, status);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_message_logs_idem
+  ON message_logs(idempotency_key) WHERE idempotency_key IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS messaging_audit (
+  id           TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+  school_id    TEXT NOT NULL REFERENCES schools(school_id) ON DELETE CASCADE,
+  actor        TEXT,
+  action       TEXT NOT NULL,
+  reference_id TEXT,
+  detail       TEXT DEFAULT '{}',
+  created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_messaging_audit_school ON messaging_audit(school_id, created_at);
 
 -- ════════════════════════════════════════════════════════════════════════════
 --  SYNC INFRASTRUCTURE  (local-only tables — never replicated as data)

@@ -91,6 +91,11 @@ ensureColumns('schools', {
   automation_webhook_url: 'automation_webhook_url TEXT',
 });
 
+// Admin/cashier activation flag (user management: activate / deactivate).
+ensureColumns('admins', {
+  is_active: 'is_active INTEGER NOT NULL DEFAULT 1',
+});
+
 ensureColumns('teachers', {
   cv_path:              'cv_path TEXT',
   cv_original_filename: 'cv_original_filename TEXT',

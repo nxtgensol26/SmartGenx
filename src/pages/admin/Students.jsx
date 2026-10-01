@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import ReactDOM from 'react-dom';
+import { useSearchParams } from 'react-router-dom';
 import {
   Plus, Edit, Trash2, X, User, GraduationCap, Heart, Users, IndianRupee,
   Eye, Phone, MapPin, Calendar, CreditCard, BookOpen, ChevronDown, ChevronRight, Printer,
@@ -251,6 +252,7 @@ export default function AdminStudents() {
   const [loading,     setLoading]     = useState(true);
   const [filterClass, setFilterClass] = useState('');
   const [filterSec,   setFilterSec]   = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
 
   /* ── add/edit modal ── */
   const [modal,       setModal]       = useState(false);
@@ -322,6 +324,22 @@ export default function AdminStudents() {
     } catch { setViewFees([]); }
     finally { setViewLoading(false); }
   };
+
+  // Ctrl+K global search deep-links here as /admin/students?view=<id> — fetch the
+  // student from the backend and open its profile, then drop the query param.
+  useEffect(() => {
+    const viewId = searchParams.get('view');
+    if (!viewId) return;
+    let cancelled = false;
+    api.get(`/students/${viewId}`)
+      .then(({ data }) => { if (!cancelled && data) openView(data); })
+      .catch(() => {});
+    const next = new URLSearchParams(searchParams);
+    next.delete('view');
+    setSearchParams(next, { replace: true });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
 
   const submitAddFee = async (e) => {
     e.preventDefault();

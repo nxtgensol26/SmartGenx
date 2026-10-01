@@ -2,7 +2,21 @@ const router = require('express').Router();
 const { db, normalize, normalizeAll } = require('../services/dbRouter');
 const { authenticate } = require('../middleware/auth');
 const { uploadDocument, handleUploadError } = require('../middleware/upload');
-const { classScope } = require('../services/sqlHelpers');
+const { classScope, isClassAssigned, isSubjectAssigned } = require('../services/sqlHelpers');
+
+// §16 — a teacher may only assign/edit/delete homework for a class (and, when
+// subjects are assigned, a subject) the admin actually gave them. Never trust
+// the class/subject in the request body. Admins/superadmins skip this.
+function teacherHomeworkGuard(req, cls, section, subject) {
+  if (req.user.role !== 'teacher') return null;
+  if (!isClassAssigned(req.user.assignedClasses, cls, section)) {
+    return `You are not assigned to class ${cls || '?'}${section ? '-' + section : ''}. Contact your admin.`;
+  }
+  if (req.user.assignedSubjects?.length && subject && !isSubjectAssigned(req.user.assignedSubjects, subject)) {
+    return `You are not assigned to the subject "${subject}". Contact your admin.`;
+  }
+  return null;
+}
 const { notify } = require('../services/notify');
 
 const upload = uploadDocument('homework');
@@ -37,6 +51,8 @@ router.get('/', authenticate, checkPermission, async (req, res) => {
 router.post('/', authenticate, checkPermission, upload.single('file'), handleUploadError, async (req, res) => {
   try {
     const b = req.body;
+    const denied = teacherHomeworkGuard(req, b.class, b.section, b.subject);
+    if (denied) return res.status(403).json({ error: denied, code: 'NOT_ASSIGNED' });
     const fileUrl = req.file ? `/uploads/homework/${req.file.filename}` : null;
     const { rows } = await db.query(
       `INSERT INTO homeworks (school_id, class, section, subject, title, description, due_date, file_url, assigned_by)
@@ -89,6 +105,15 @@ async function notifyHomeworkParents(schoolId, hw) {
 router.put('/:id', authenticate, checkPermission, async (req, res) => {
   try {
     const b = req.body;
+    if (req.user.role === 'teacher') {
+      // Must be assigned to BOTH the existing homework's class and the new one.
+      const { rows: ex } = await db.query(
+        'SELECT class, section, subject FROM homeworks WHERE id=$1 AND school_id=$2', [req.params.id, req.user.schoolId]);
+      if (!ex[0]) return res.status(404).json({ error: 'Not found' });
+      const d1 = teacherHomeworkGuard(req, ex[0].class, ex[0].section, ex[0].subject);
+      const d2 = teacherHomeworkGuard(req, b.class, b.section, b.subject);
+      if (d1 || d2) return res.status(403).json({ error: d1 || d2, code: 'NOT_ASSIGNED' });
+    }
     const { rows } = await db.query(
       `UPDATE homeworks SET class=$1, section=$2, subject=$3, title=$4, description=$5, due_date=$6
        WHERE id=$7 AND school_id=$8 RETURNING *`,
@@ -104,6 +129,9 @@ router.patch('/:id/submission', authenticate, checkPermission, async (req, res) 
     const { studentId, status } = req.body;
     const { rows: hwRows } = await db.query('SELECT * FROM homeworks WHERE id=$1 AND school_id=$2', [req.params.id, req.user.schoolId]);
     if (!hwRows[0]) return res.status(404).json({ error: 'Not found' });
+    if (req.user.role === 'teacher' && !isClassAssigned(req.user.assignedClasses, hwRows[0].class, hwRows[0].section)) {
+      return res.status(403).json({ error: 'You are not assigned to this class.', code: 'NOT_ASSIGNED' });
+    }
     const submissions = [...(hwRows[0].submissions || [])];
     const idx = submissions.findIndex(s => s.studentId === studentId);
     const entry = { studentId, status, submittedAt: status === 'done' ? new Date().toISOString() : null };
@@ -119,6 +147,14 @@ router.patch('/:id/submission', authenticate, checkPermission, async (req, res) 
 
 router.delete('/:id', authenticate, checkPermission, async (req, res) => {
   try {
+    if (req.user.role === 'teacher') {
+      const { rows: ex } = await db.query(
+        'SELECT class, section FROM homeworks WHERE id=$1 AND school_id=$2', [req.params.id, req.user.schoolId]);
+      if (!ex[0]) return res.status(404).json({ error: 'Not found' });
+      if (!isClassAssigned(req.user.assignedClasses, ex[0].class, ex[0].section)) {
+        return res.status(403).json({ error: 'You are not assigned to this class.', code: 'NOT_ASSIGNED' });
+      }
+    }
     await db.query('DELETE FROM homeworks WHERE id=$1 AND school_id=$2', [req.params.id, req.user.schoolId]);
     res.json({ message: 'Deleted' });
   } catch (err) { res.status(500).json({ error: err.message }); }

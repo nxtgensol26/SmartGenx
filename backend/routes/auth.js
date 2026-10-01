@@ -1,9 +1,10 @@
 const router = require('express').Router();
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { db, normalize } = require('../services/dbRouter');
+const { db, normalize, normalizeAll } = require('../services/dbRouter');
 const { uploadLogo, handleUploadError } = require('../middleware/upload');
 const { loginRules, registerRules } = require('../middleware/validate');
+const { authenticate, requireAdmin } = require('../middleware/auth');
 
 const sign = (payload) => jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: '12h' });
 
@@ -167,6 +168,11 @@ router.post('/login', ...loginRules, async (req, res) => {
     });
     if (adminResult.user) {
       const adminUser = adminResult.user;
+      // Deactivated admin/cashier accounts cannot sign in (their data stays intact).
+      if (adminUser.is_active === false || adminUser.is_active === 0) {
+        await logLoginActivity(schoolId, 'admin', username, ip, false, 'inactive');
+        return res.status(403).json({ error: 'This account is inactive. Contact your administrator.' });
+      }
       // No license/activation gate — a valid admin credential logs in directly.
       // We still load the school row for its plan (used for feature flags).
       const { rows: schoolRows } = await db.query(
@@ -176,11 +182,14 @@ router.post('/login', ...loginRules, async (req, res) => {
       if (!school) return res.status(404).json({ error: 'School not found' });
 
       await clearFailedAttempts('admins', adminUser.id, ip);
-      await logLoginActivity(schoolId, 'admin', username, ip, true, 'ok');
+      // The admins table holds both 'admin' and 'cashier' — honour the stored role
+      // so the token carries the real role (never trust a client-supplied role).
+      const role = adminUser.role === 'cashier' ? 'cashier' : 'admin';
+      await logLoginActivity(schoolId, role, username, ip, true, 'ok');
       const plan = school.plan || 'starter';
       return res.json({
-        token: sign({ id: adminUser.id, username: adminUser.username, role: 'admin', schoolId, plan }),
-        user: { id: adminUser.id, _id: adminUser.id, name: adminUser.name, username: adminUser.username, role: 'admin', schoolId, plan },
+        token: sign({ id: adminUser.id, username: adminUser.username, role, schoolId, plan }),
+        user: { id: adminUser.id, _id: adminUser.id, name: adminUser.name, username: adminUser.username, role, schoolId, plan },
       });
     }
 
@@ -357,12 +366,20 @@ router.post('/seed-demo', async (req, res) => {
       );
     }
 
+    const { rows: dcash } = await db.query("SELECT id FROM admins WHERE username='demo_cashier' AND school_id=$1", [demoId]);
+    if (!dcash.length) {
+      const h = await bcrypt.hash('Demo@123', 10);
+      await db.query('INSERT INTO admins (name, username, password_hash, role, school_id) VALUES ($1,$2,$3,$4,$5)',
+        ['Demo Cashier', 'demo_cashier', h, 'cashier', demoId]);
+    }
+
     res.json({
       message: 'Demo accounts ready',
       accounts: [
-        { role: 'superadmin', schoolId: '',       username: 'superadmin',   password: 'Admin@123' },
-        { role: 'admin',      schoolId: demoId,   username: 'demo_admin',   password: 'Demo@123' },
-        { role: 'teacher',    schoolId: demoId,   username: 'demo_teacher', password: 'Demo@123' },
+        { role: 'superadmin', schoolId: '',       username: 'superadmin',    password: 'Admin@123' },
+        { role: 'admin',      schoolId: demoId,   username: 'demo_admin',    password: 'Demo@123' },
+        { role: 'teacher',    schoolId: demoId,   username: 'demo_teacher',  password: 'Demo@123' },
+        { role: 'cashier',    schoolId: demoId,   username: 'demo_cashier',  password: 'Demo@123' },
       ],
     });
   } catch (err) {
@@ -381,6 +398,90 @@ router.post('/seed-superadmin', async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
+});
+
+// ── Staff management (admin creates additional admin / cashier accounts) ──────
+// These live in the `admins` table with a `role` of 'admin' or 'cashier'. The
+// school is ALWAYS taken from the authenticated admin's token — never the
+// client — so an admin can only create staff inside their own school.
+const STAFF_ROLES = ['admin', 'cashier'];
+
+// GET /api/auth/staff — list this school's admin + cashier accounts.
+router.get('/staff', authenticate, requireAdmin, async (req, res) => {
+  try {
+    const { rows } = await db.query(
+      'SELECT id, name, username, role, is_active, last_login, created_at FROM admins WHERE school_id=$1 ORDER BY created_at',
+      [req.user.schoolId]
+    );
+    res.json(normalizeAll(rows));
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// POST /api/auth/staff — create an admin or cashier in the caller's school.
+router.post('/staff', authenticate, requireAdmin, async (req, res) => {
+  try {
+    const { name, username, password } = req.body;
+    const role = STAFF_ROLES.includes(req.body.role) ? req.body.role : 'cashier';
+    if (!name || !username || !password) {
+      return res.status(400).json({ error: 'Name, username and password are required' });
+    }
+    if (String(password).length < 6) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters' });
+    }
+    const passwordHash = await bcrypt.hash(password, 10);
+    const { rows } = await db.query(
+      'INSERT INTO admins (name, username, password_hash, role, school_id) VALUES ($1,$2,$3,$4,$5) RETURNING id, name, username, role, created_at',
+      [name, username, passwordHash, role, req.user.schoolId]
+    );
+    res.status(201).json(normalize(rows[0]));
+  } catch (err) {
+    if (err.code === '23505' || /UNIQUE constraint failed/i.test(err.message || '')) {
+      return res.status(409).json({ error: 'A user with this username already exists in this school' });
+    }
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// PATCH /api/auth/staff/:id — edit a staff account: name, role, password reset,
+// and activate/deactivate. Scoped to the caller's school; can't touch superadmins.
+router.patch('/staff/:id', authenticate, requireAdmin, async (req, res) => {
+  try {
+    const b = req.body;
+    const sets = [];
+    const params = [];
+    let i = 1;
+    if (b.name !== undefined)     { sets.push(`name=$${i++}`);     params.push(b.name); }
+    if (b.role !== undefined && STAFF_ROLES.includes(b.role)) { sets.push(`role=$${i++}`); params.push(b.role); }
+    if (b.isActive !== undefined) { sets.push(`is_active=$${i++}`); params.push(!!b.isActive); }
+    if (b.password) {
+      if (String(b.password).length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
+      sets.push(`password_hash=$${i++}`); params.push(await bcrypt.hash(b.password, 10));
+    }
+    if (!sets.length) return res.status(400).json({ error: 'Nothing to update' });
+    params.push(req.params.id, req.user.schoolId);
+    const { rows } = await db.query(
+      `UPDATE admins SET ${sets.join(', ')} WHERE id=$${i++} AND school_id=$${i++}
+       RETURNING id, name, username, role, is_active, last_login, created_at`,
+      params
+    );
+    if (!rows[0]) return res.status(404).json({ error: 'Staff account not found' });
+    res.json(normalize(rows[0]));
+  } catch (err) { res.status(400).json({ error: err.message }); }
+});
+
+// DELETE /api/auth/staff/:id — remove a staff account (never your own).
+router.delete('/staff/:id', authenticate, requireAdmin, async (req, res) => {
+  try {
+    if (req.params.id === req.user.id) {
+      return res.status(400).json({ error: 'You cannot delete your own account' });
+    }
+    const { rows } = await db.query(
+      'DELETE FROM admins WHERE id=$1 AND school_id=$2 RETURNING id',
+      [req.params.id, req.user.schoolId]
+    );
+    if (!rows[0]) return res.status(404).json({ error: 'Staff account not found' });
+    res.json({ message: 'Deleted' });
+  } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
 module.exports = router;

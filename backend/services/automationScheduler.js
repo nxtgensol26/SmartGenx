@@ -99,7 +99,8 @@ const rupees = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 async function runFeeReminders(school) {
   const sid = school.school_id;
   const { rows } = await db.query(
-    `SELECT f.balance, s.name AS student_name, s.class, s.parent_whats_app AS wa
+    `SELECT f.balance, s.id AS student_id, s.name AS student_name, s.class,
+            s.parent_whats_app AS wa, s.parent_phone AS phone
      FROM fees f JOIN students s ON s.id = f.student_id
      WHERE f.school_id=$1 AND f.status != 'paid' AND f.balance > 0`, [sid]
   );
@@ -116,6 +117,24 @@ async function runFeeReminders(school) {
       `Dear Parent, this is a reminder from ${schoolName}: fees of ${rupees(r.balance)} ` +
       `for ${r.student_name} (Class ${r.class}) are pending. Kindly pay at the earliest. Thank you.`);
   }
+
+  // SMS Horizon fee-reminder channel (parent SMS number). No-ops if the school
+  // hasn't configured/enabled the gateway or mapped a feeReminder template.
+  // Idempotent per student per day (period = today) so the job can't double-send.
+  try {
+    const messaging = require('./messaging');
+    const today = localDate();
+    const recipients = rows
+      .filter(r => r.phone)
+      .map(r => ({ mobile: r.phone, name: r.student_name, entityId: r.student_id,
+        vars: { student: r.student_name, class: r.class, amount: Number(r.balance), school: schoolName } }));
+    if (recipients.length) {
+      await messaging.sendSchoolMessage({
+        schoolId: sid, eventType: 'feeReminder', recipients,
+        period: today, actor: 'automation',
+      });
+    }
+  } catch (err) { console.warn('[Automation] SMS fee reminder failed:', err.message); }
 }
 
 async function runAttendanceAlerts(school) {

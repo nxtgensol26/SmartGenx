@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { NavLink } from 'react-router-dom';
+import BrandLogo from './BrandLogo';
 import {
   LayoutDashboard, Users, GraduationCap, DollarSign, Bell,
   BookOpen, ClipboardList, FileText, Settings, LogOut,
-  ChevronLeft, ChevronRight, School, Megaphone, PenTool, MessageSquare, Lock, TrendingDown, CalendarRange, UserCog, ShieldAlert,
+  ChevronLeft, ChevronRight, School, Megaphone, PenTool, MessageSquare, Lock, TrendingDown, CalendarRange, UserCog, ShieldAlert, Send,
 } from 'lucide-react';
 import { canAccess, getPlan, PLAN_LABELS } from '../utils/plan';
 
@@ -31,6 +32,7 @@ const MENUS = {
     { label: 'Template Editor',icon: PenTool,         path: '/admin/reports/template-editor',  feature: 'template-editor', requiredPlan: 'standard' },
     { label: 'Announcements',  icon: Megaphone,       path: '/admin/announcements' },
     { label: 'Messages',       icon: MessageSquare,   path: '/admin/messages' },
+    { label: 'Messaging',      icon: Send,            path: '/admin/messaging' },
     { label: 'Settings',       icon: Settings,        path: '/admin/settings' },
   ],
   teacher: [
@@ -38,6 +40,9 @@ const MENUS = {
     { label: 'Attendance', icon: ClipboardList,   path: '/teacher/attendance' },
     { label: 'Marks',      icon: BookOpen,        path: '/teacher/marks' },
     { label: 'Homework',   icon: PenTool,         path: '/teacher/homework' },
+  ],
+  cashier: [
+    { label: 'Fee Collection', icon: DollarSign, path: '/cashier/dashboard' },
   ],
   parent: [
     { label: 'Dashboard',  icon: LayoutDashboard, path: '/parent/dashboard' },
@@ -48,6 +53,7 @@ const ROLE_COLORS = {
   superadmin: { bg: '#fef3c7', text: '#b45309', border: '#fde68a' },
   admin:      { bg: '#eff4ff', text: '#2563eb', border: '#dbeafe' },
   teacher:    { bg: '#ecfeff', text: '#0891b2', border: '#cffafe' },
+  cashier:    { bg: '#fef2f2', text: '#dc2626', border: '#fecaca' },
   parent:     { bg: '#f0fdf4', text: '#16a34a', border: '#dcfce7' },
 };
 
@@ -79,12 +85,7 @@ export default function Sidebar() {
         className="flex items-center gap-3 px-4 py-5"
         style={{ borderBottom: '1px solid #eef0f4' }}
       >
-        <div
-          className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
-          style={{ background: '#2563eb', boxShadow: '0 4px 12px rgba(37,99,235,0.35)' }}
-        >
-          <span style={{ color: '#fff', fontWeight: 900, fontSize: 13 }}>SX</span>
-        </div>
+        <BrandLogo variant="icon" size={34} style={{ flexShrink: 0 }} />
         {!collapsed && (
           <div>
             <div style={{ color: '#1e293b', fontWeight: 800, fontSize: 15, letterSpacing: '-0.02em', fontFamily: 'Plus Jakarta Sans' }}>SmartGenX</div>

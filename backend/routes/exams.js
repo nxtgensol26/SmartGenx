@@ -1,8 +1,8 @@
 const router = require('express').Router();
 const { db, normalize, normalizeAll } = require('../services/dbRouter');
-const { authenticate, requireAdmin } = require('../middleware/auth');
+const { authenticate, requireAdmin, requireTeacher } = require('../middleware/auth');
 
-router.get('/', authenticate, async (req, res) => {
+router.get('/', authenticate, requireTeacher, async (req, res) => {
   try {
     const { rows } = await db.query(
       'SELECT * FROM exams WHERE school_id=$1 ORDER BY start_date ASC',
@@ -57,7 +57,7 @@ router.delete('/:id', authenticate, requireAdmin, async (req, res) => {
 });
 
 // FIX #1: timetable GET now verifies exam belongs to requesting school
-router.get('/:id/timetable', authenticate, async (req, res) => {
+router.get('/:id/timetable', authenticate, requireTeacher, async (req, res) => {
   try {
     // Confirm exam belongs to this school before returning its timetable
     const { rows: examRows } = await db.query(

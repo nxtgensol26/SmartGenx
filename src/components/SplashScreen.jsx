@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { ICON_URL } from './BrandLogo';
 
 const STYLE = `
 @keyframes sgx-splash-fade-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
@@ -7,9 +8,9 @@ const STYLE = `
 .sgx-splash { position: fixed; inset: 0; z-index: 99999; display: flex; flex-direction: column; align-items: center; justify-content: center;
   background: linear-gradient(135deg, #0b0e1a 0%, #151933 60%, #1e2044 100%); }
 .sgx-splash.sgx-splash-out { animation: sgx-splash-fade-out 0.5s ease forwards; }
-.sgx-splash-logo { width: 84px; height: 84px; border-radius: 22px; display: flex; align-items: center; justify-content: center;
-  background: linear-gradient(135deg, #6366f1, #8b5cf6); box-shadow: 0 12px 40px rgba(99,102,241,0.45);
+.sgx-splash-logo { width: 128px; height: 128px; display: flex; align-items: center; justify-content: center;
   animation: sgx-splash-fade-in 0.6s ease, sgx-splash-pulse 2.2s ease-in-out infinite 0.6s; }
+.sgx-splash-logo img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 10px 30px rgba(37,99,235,0.45)); }
 .sgx-splash-title { margin-top: 24px; font-size: 30px; font-weight: 900; letter-spacing: 0.02em; color: #fff;
   font-family: 'Plus Jakarta Sans', sans-serif; animation: sgx-splash-fade-in 0.6s ease 0.15s both; }
 .sgx-splash-sub { margin-top: 8px; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; color: #a5b4fc; text-transform: uppercase;
@@ -40,7 +41,7 @@ export default function SplashScreen({ duration = 2200 }) {
       <style>{STYLE}</style>
       <div className={`sgx-splash${leaving ? ' sgx-splash-out' : ''}`}>
         <div className="sgx-splash-logo">
-          <span style={{ color: '#fff', fontWeight: 900, fontSize: 30, fontFamily: "'Plus Jakarta Sans', sans-serif" }}>SX</span>
+          <img src={ICON_URL} alt="SmartGenX" />
         </div>
         <div className="sgx-splash-title">SMART GENX</div>
         <div className="sgx-splash-sub">Powered By NxtGenSol</div>

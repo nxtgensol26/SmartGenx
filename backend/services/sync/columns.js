@@ -10,13 +10,15 @@
 // JSONB-in-Postgres columns. The SQLite driver JSON.parse's these on read and
 // JSON.stringify's objects/arrays on write.
 const JSON_COLUMNS = {
-  schools:          ['activities', 'twilio_config'],
+  schools:          ['activities', 'twilio_config', 'messaging_config'],
   teachers:         ['assigned_classes', 'assigned_subjects', 'permissions', 'activity_log'],
   fees:             ['receipts'],
   homeworks:        ['submissions'],
   reminders:        ['schedule', 'channels', 'log'],
   messages:         ['recipients'],
   report_templates: ['header_fields', 'student_fields', 'subjects', 'custom_grades', 'signatures'],
+  message_logs:     ['variables'],
+  messaging_audit:  ['detail'],
 };
 
 // BOOLEAN-in-Postgres columns. SQLite stores 0/1; driver coerces to true/false.
@@ -47,7 +49,8 @@ const SYNC_TABLES = [
 ];
 
 // Tables that are local-only and never leave the device.
-const LOCAL_ONLY = ['outbox', 'sync_state'];
+// message_logs / messaging_audit are per-tier operational records, not synced data.
+const LOCAL_ONLY = ['outbox', 'sync_state', 'message_logs', 'messaging_audit'];
 
 // Every syncable row carries these. The driver maintains them on write.
 const SYNC_META = ['updated_at', 'rev', 'origin', 'deleted'];

@@ -48,6 +48,12 @@ CREATE TABLE IF NOT EXISTS schools (
   stripe_session_id      TEXT,
   student_count          INTEGER DEFAULT 0,
   twilio_config          JSONB DEFAULT '{}',
+  -- Per-school SMS Horizon RCS/SMS gateway config (section: Messaging Gateway).
+  -- Shape: { provider:'smshorizon'|'disabled', apiBaseUrl, apiKey (SECRET, server-only),
+  --   senderId, authScheme:'bearer'|'apikey-header'|'query', authHeaderName, enabled:bool,
+  --   countryCode:'91', templates:{ feeReminder:'TPL', feePaymentConfirmation:'TPL', ... } }
+  -- apiKey is NEVER returned to the client in full — only masked (last 4).
+  messaging_config       JSONB DEFAULT '{}',
   activities             JSONB DEFAULT '[]',
   academic_year          TEXT,
   website                TEXT,
@@ -458,3 +464,45 @@ CREATE INDEX IF NOT EXISTS idx_marks_student     ON marks(student_id);
 CREATE INDEX IF NOT EXISTS idx_homeworks_school  ON homeworks(school_id);
 CREATE INDEX IF NOT EXISTS idx_expenses_school   ON expenses(school_id);
 CREATE INDEX IF NOT EXISTS idx_exams_school      ON exams(school_id);
+
+-- ── Messaging (SMS Horizon RCS/SMS integration) ─────────────────────────────────
+-- Existing-DB migration (safe to re-run):
+--   ALTER TABLE schools ADD COLUMN IF NOT EXISTS messaging_config JSONB DEFAULT '{}';
+ALTER TABLE schools ADD COLUMN IF NOT EXISTS messaging_config JSONB DEFAULT '{}';
+
+-- Per-message delivery log (admin-only, per-school). One row per recipient attempt.
+CREATE TABLE IF NOT EXISTS message_logs (
+  id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  school_id           TEXT NOT NULL REFERENCES schools(school_id) ON DELETE CASCADE,
+  provider            TEXT NOT NULL DEFAULT 'smshorizon',
+  event_type          TEXT,              -- feeReminder | feePaymentConfirmation | attendance | notice | test | ...
+  template            TEXT,              -- approved provider template id/name actually used
+  recipient           TEXT,              -- normalized mobile actually sent to
+  recipient_name      TEXT,
+  entity_id           TEXT,              -- e.g. student id / fee id the message is about
+  reference_id        TEXT,              -- our ref echoed to provider (ref field)
+  idempotency_key     TEXT,              -- schoolId:eventType:entityId:period — prevents duplicate automated sends
+  status              TEXT NOT NULL DEFAULT 'queued', -- queued|accepted|sent|delivered|failed|fallback|skipped
+  provider_message_id TEXT,
+  error               TEXT,              -- safe error reason (never secrets)
+  variables           JSONB DEFAULT '{}',
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_message_logs_school ON message_logs(school_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_message_logs_status ON message_logs(school_id, status);
+-- Idempotency: at most one row per non-null key → blocks duplicate automated sends.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_message_logs_idem
+  ON message_logs(idempotency_key) WHERE idempotency_key IS NOT NULL;
+
+-- Messaging audit trail (config changes, enable/disable, test, triggers, failures).
+CREATE TABLE IF NOT EXISTS messaging_audit (
+  id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  school_id    TEXT NOT NULL REFERENCES schools(school_id) ON DELETE CASCADE,
+  actor        TEXT,               -- username / user id who performed the action
+  action       TEXT NOT NULL,      -- config_saved | enabled | disabled | test_sent | auto_triggered | bulk_initiated | message_failed | retry
+  reference_id TEXT,
+  detail       JSONB DEFAULT '{}', -- NEVER contains apiKey or other secrets
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_messaging_audit_school ON messaging_audit(school_id, created_at DESC);
