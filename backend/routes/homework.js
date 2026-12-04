@@ -38,7 +38,11 @@ router.get('/', authenticate, checkPermission, async (req, res) => {
     const params = [req.user.schoolId]; let i = 2;
     if (cls)     { q += ` AND class=$${i++}`;   params.push(cls); }
     if (subject) { q += ` AND subject=$${i++}`; params.push(subject); }
-    if (req.user.role === 'teacher' && req.user.assignedClasses?.length) {
+    // Fail closed: no class assignment means no homework records are visible.
+    if (req.user.role === 'teacher' && (!Array.isArray(req.user.assignedClasses) || req.user.assignedClasses.length === 0)) {
+      return res.json([]);
+    }
+    if (req.user.role === 'teacher') {
       const { clause, params: sp, next } = classScope(req.user.assignedClasses, i);
       q += ` AND ${clause}`; params.push(...sp); i = next;
     }
@@ -84,8 +88,18 @@ async function notifyHomeworkParents(schoolId, hw) {
     const school = schoolRows[0];
     if (!school) return;
     const { rows: students } = await db.query(
-      "SELECT name, parent_whats_app FROM students WHERE school_id=$1 AND class=$2 AND is_active=true",
+      "SELECT id, name, class, parent_phone, parent_whats_app FROM students WHERE school_id=$1 AND class=$2 AND is_active=true",
       [schoolId, hw.class]);
+    const smsMessaging = require('../services/messaging');
+    await smsMessaging.sendSchoolMessage({
+      schoolId, eventType: 'studentNotice',
+      recipients: students.filter(s => s.parent_phone).map(s => ({
+        mobile: s.parent_phone, name: s.name, entityId: s.id,
+        vars: { student: s.name, class: s.class || hw.class, subject: hw.subject || '',
+          title: hw.title, homework: hw.title, dueDate: hw.due_date || '', description: hw.description || '' },
+      })),
+      referenceId: hw.id, period: String(hw.id), actor: 'teacher',
+    });
     const recipients = students.filter(s => s.parent_whats_app);
     if (!recipients.length) return;
     const { sendWhatsApp } = require('../services/automationScheduler');

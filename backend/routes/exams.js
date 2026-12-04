@@ -22,6 +22,21 @@ router.post('/', authenticate, requireAdmin, async (req, res) => {
       [req.user.schoolId, name, examType||null, description||null,
        startDate||null, endDate||null, cls||null, req.user.id]
     );
+    // Notify the selected class when the admin creates an exam schedule.
+    try {
+      const messaging = require('../services/messaging');
+      let q = 'SELECT id, name, class, parent_phone FROM students WHERE school_id=$1 AND is_active=true AND parent_phone IS NOT NULL';
+      const params = [req.user.schoolId];
+      if (cls) { q += ' AND class=$2'; params.push(cls); }
+      const { rows: students } = await db.query(q, params);
+      await messaging.sendSchoolMessage({
+        schoolId: req.user.schoolId, eventType: 'examSchedule',
+        recipients: students.map(s => ({ mobile: s.parent_phone, name: s.name, entityId: s.id,
+          vars: { student: s.name, exam: rows[0].name, examType: rows[0].exam_type || '',
+            startDate: rows[0].start_date || '', endDate: rows[0].end_date || '', description: rows[0].description || '' } })),
+        referenceId: rows[0].id, period: String(rows[0].id), actor: req.user.username || req.user.id,
+      });
+    } catch (notifyError) { console.warn('[Exams] Schedule notification failed:', notifyError.message); }
     res.status(201).json(normalize(rows[0]));
   } catch (err) { res.status(400).json({ error: err.message }); }
 });
@@ -93,6 +108,26 @@ router.post('/:id/timetable', authenticate, requireAdmin, async (req, res) => {
         [req.params.id, req.user.schoolId, e.day, e.period, e.subject||null, e.time||null, e.invigilator||null]
       );
     }
+    // Notify parents with the final subject-wise timetable after it is saved.
+    try {
+      const messaging = require('../services/messaging');
+      const { rows: examRows } = await db.query('SELECT id, name, class, start_date, end_date FROM exams WHERE id=$1 AND school_id=$2', [req.params.id, req.user.schoolId]);
+      const { rows: students } = await db.query(
+        'SELECT id, name, class, parent_phone FROM students WHERE school_id=$1 AND is_active=true AND parent_phone IS NOT NULL' +
+        (examRows[0]?.class ? ' AND class=$2' : ''),
+        examRows[0]?.class ? [req.user.schoolId, examRows[0].class] : [req.user.schoolId]
+      );
+      const timetableText = entries.map(e => [e.day, e.period, e.subject, e.time].filter(Boolean).join(' - ')).join('; ');
+      if (examRows[0] && students.length) await messaging.sendSchoolMessage({
+        schoolId: req.user.schoolId, eventType: 'examReminder',
+        recipients: students.map(s => ({ mobile: s.parent_phone, name: s.name, entityId: s.id,
+          vars: { student: s.name, exam: examRows[0].name, timetable: timetableText,
+            startDate: examRows[0].start_date || '', endDate: examRows[0].end_date || '' } })),
+        referenceId: req.params.id,
+        period: String(req.params.id) + ':timetable:' + new Date().toISOString().slice(0, 10),
+        actor: req.user.username || req.user.id,
+      });
+    } catch (notifyError) { console.warn('[Exams] Timetable notification failed:', notifyError.message); }
     res.json({ saved: entries.length });
   } catch (err) { res.status(400).json({ error: err.message }); }
 });

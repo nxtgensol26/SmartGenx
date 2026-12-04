@@ -29,8 +29,12 @@ router.get('/', authenticate, checkPermission, async (req, res) => {
       const to = `${year}-${String(month).padStart(2,'0')}-${lastDay}`;
       q += ` AND date>=$${i++} AND date<=$${i++}`; params.push(from, to);
     }
+    // Fail closed: an unassigned teacher must never receive school-wide attendance.
+    if (req.user.role === 'teacher' && (!Array.isArray(req.user.assignedClasses) || req.user.assignedClasses.length === 0)) {
+      return res.json([]);
+    }
     // Teachers see attendance for their assigned classes only (not the whole school).
-    if (req.user.role === 'teacher' && req.user.assignedClasses?.length) {
+    if (req.user.role === 'teacher') {
       const { clause, params: sp, next } = classScope(req.user.assignedClasses, i);
       q += ` AND ${clause}`; params.push(...sp); i = next;
     }
@@ -87,6 +91,34 @@ router.post('/bulk', authenticate, checkPermission, async (req, res) => {
       const log = [...(t[0]?.activity_log || []),
         { action: `Marked attendance on ${formatDate(new Date())}`, timestamp: new Date().toISOString() }];
       await db.query('UPDATE teachers SET activity_log=$1 WHERE id=$2', [JSON.stringify(log), req.user.id]);
+    }
+    // SMS Horizon: notify absent students' parents after attendance is saved.
+    // One provider call handles the class in batches; each recipient has its own idempotency key.
+    try {
+      const messaging = require('../services/messaging');
+      const absent = results.filter(r => String(r.status).toLowerCase() === 'absent');
+      const recipients = [];
+      for (const row of absent) {
+        const studentId = row.student_id || row.studentId;
+        const { rows: studentRows } = await db.query(
+          'SELECT id, name, class, section, parent_phone FROM students WHERE id=$1 AND school_id=$2',
+          [studentId, req.user.schoolId]
+        );
+        const student = studentRows[0];
+        if (!student || !student.parent_phone) continue;
+        recipients.push({
+          mobile: student.parent_phone, name: student.name, entityId: student.id,
+          vars: { student: student.name, class: [student.class, student.section].filter(Boolean).join('-'),
+            date: row.date || records[0].date, status: 'ABSENT', school: req.user.schoolId },
+        });
+      }
+      if (recipients.length) await messaging.sendSchoolMessage({
+        schoolId: req.user.schoolId, eventType: 'attendance', recipients,
+        period: String(records[0].date || new Date().toISOString().slice(0, 10)),
+        actor: req.user.username || req.user.id,
+      });
+    } catch (notifyError) {
+      console.warn('[Attendance] SMS Horizon notification failed:', notifyError.message);
     }
     res.json(results);
   } catch (err) { res.status(500).json({ error: err.message }); }

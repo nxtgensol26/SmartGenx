@@ -163,22 +163,41 @@ async function runAttendanceAlerts(school) {
 
 async function runExamReminders(school, daysBefore) {
   const sid = school.school_id;
+  const today = localDate();
+  const until = new Date();
+  until.setDate(until.getDate() + Number(daysBefore || 3));
+  const endDate = localDate(until);
   const { rows } = await db.query(
-    `SELECT name, exam_type, class, start_date FROM exams
-     WHERE school_id=$1 AND start_date >= CURRENT_DATE
-       AND start_date <= CURRENT_DATE + ($2 || ' days')::interval`, [sid, daysBefore]
+    'SELECT name, exam_type, class, start_date FROM exams WHERE school_id=$1 AND start_date >= $2 AND start_date <= $3',
+    [sid, today, endDate]
   );
   if (!rows.length) return;
   const lines = rows.map(e =>
     `${e.name}${e.class ? ` (Class ${e.class})` : ''} starts ${formatDate(e.start_date)}`);
   await notify(sid, 'exam', 'Upcoming Exams (automated)', lines.join(' • '), 'all');
+  try {
+    const messaging = require('./messaging');
+    const recipients = [];
+    for (const exam of rows) {
+      const { rows: students } = await db.query(
+        'SELECT id, name, parent_phone FROM students WHERE school_id=$1 AND is_active=true AND parent_phone IS NOT NULL' +
+        (exam.class ? ' AND class=$2' : ''), exam.class ? [sid, exam.class] : [sid]
+      );
+      students.forEach(student => recipients.push({ mobile: student.parent_phone, name: student.name, entityId: student.id,
+        vars: { student: student.name, exam: exam.name, examType: exam.exam_type || '', startDate: exam.start_date || '' } }));
+    }
+    if (recipients.length) await messaging.sendSchoolMessage({
+      schoolId: sid, eventType: 'examReminder', recipients, period: today, actor: 'automation',
+    });
+  } catch (err) { console.warn('[Automation] SMS exam reminder failed:', err.message); }
 }
 
 async function runHolidayNotices(school) {
   const sid = school.school_id;
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
   const { rows } = await db.query(
-    `SELECT name, type FROM holidays
-     WHERE school_id=$1 AND date = CURRENT_DATE + interval '1 day'`, [sid]
+    'SELECT name, type FROM holidays WHERE school_id=$1 AND date=$2', [sid, localDate(tomorrow)]
   );
   if (!rows.length) return;
   await notify(sid, 'holiday', 'Holiday Tomorrow (automated)',
@@ -193,6 +212,38 @@ const JOBS = {
   examReminders:    (school, cfg) => runExamReminders(school, Number(cfg.daysBefore) || 3),
   holidayNotices:   (school, cfg) => runHolidayNotices(school),
 };
+
+async function dispatchScheduledAnnouncements(school) {
+  const sid = school.school_id;
+  const { rows: due } = await db.query(
+    `SELECT a.* FROM announcements a
+     WHERE a.school_id=$1 AND a.scheduled_at IS NOT NULL AND a.scheduled_at <= $2
+       AND a.audience IN ('all','class')
+       AND NOT EXISTS (
+         SELECT 1 FROM message_logs ml
+         WHERE ml.school_id=a.school_id AND ml.reference_id=a.id AND ml.event_type='generalNotice'
+       )
+     ORDER BY a.scheduled_at ASC LIMIT 25`,
+    [sid, new Date().toISOString()]
+  );
+  if (!due.length) return;
+  const messaging = require('./messaging');
+  for (const notice of due) {
+    let q = 'SELECT id, name, class, parent_phone FROM students WHERE school_id=$1 AND is_active=true AND parent_phone IS NOT NULL';
+    const params = [sid];
+    if (notice.audience === 'class' && notice.target_class) { q += ' AND class=$2'; params.push(notice.target_class); }
+    const { rows: students } = await db.query(q, params);
+    const recipients = students.map(student => ({
+      mobile: student.parent_phone, name: student.name, entityId: student.id,
+      vars: { student: student.name, class: student.class || '', title: notice.title,
+        notice: notice.title, message: notice.body || '' },
+    }));
+    if (recipients.length) await messaging.sendSchoolMessage({
+      schoolId: sid, eventType: 'generalNotice', recipients,
+      referenceId: notice.id, period: String(notice.id), actor: 'scheduled-announcement',
+    });
+  }
+}
 
 async function tick() {
   const now = localTime();
@@ -209,6 +260,8 @@ async function tick() {
   }
 
   for (const school of schools) {
+    try { await dispatchScheduledAnnouncements(school); }
+    catch (err) { console.error('[Automation] scheduled announcement failed:', err.message); }
     const auto = school.automations || {};
     const runs = auto._runs || {};
     let fired = false;

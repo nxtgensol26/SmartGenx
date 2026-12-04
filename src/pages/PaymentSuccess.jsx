@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useSearchParams, useNavigate, Link } from 'react-router-dom';
+import { useSearchParams, Link } from 'react-router-dom';
 import { CheckCircle2, Loader2, ArrowRight, School, AlertCircle } from 'lucide-react';
 import api from '../api';
 
@@ -8,7 +8,6 @@ const MAX_POLLS    = 20;    // give up after ~50 s
 
 export default function PaymentSuccess() {
   const [params]  = useSearchParams();
-  const navigate  = useNavigate();
   const sessionId = params.get('session_id');
 
   const [status,  setStatus]  = useState('loading'); // 'loading' | 'active' | 'pending' | 'error'

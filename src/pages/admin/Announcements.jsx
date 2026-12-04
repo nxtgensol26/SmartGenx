@@ -5,7 +5,7 @@ import api from '../../api';
 import toast from 'react-hot-toast';
 import ConfirmModal from '../../components/ConfirmModal';
 
-const EMPTY = { title: '', body: '', audience: 'staff', isUrgent: false, scheduledAt: '' };
+const EMPTY = { title: '', body: '', audience: 'staff', targetClass: '', isUrgent: false, scheduledAt: '' };
 
 const MODAL_OVERLAY = { position:'fixed',inset:0,zIndex:9999,display:'flex',alignItems:'center',justifyContent:'center',background:'rgba(10,12,30,0.80)' };
 
@@ -23,8 +23,8 @@ export default function AdminAnnouncements() {
   const submit = async (e) => {
     e.preventDefault();
     try {
-      await api.post('/announcements', { ...form, audience: 'staff' });
-      toast.success('Announcement sent to teachers');
+      await api.post('/announcements', form);
+      toast.success(form.audience === 'staff' ? 'Announcement sent to teachers' : 'Parent announcement published');
       setModal(false); setForm(EMPTY); load();
     } catch { toast.error('Failed'); }
   };
@@ -34,7 +34,7 @@ export default function AdminAnnouncements() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-200">Announcements</h1>
-          <p className="text-slate-500 text-sm">Sent to teachers / staff only</p>
+          <p className="text-slate-500 text-sm">Publish staff updates or send notices to parents by class</p>
         </div>
         <button onClick={() => { setForm(EMPTY); setModal(true); }} className="btn-primary flex items-center gap-2">
           <Plus size={15}/> New Announcement
@@ -49,7 +49,7 @@ export default function AdminAnnouncements() {
             <div className="flex-1">
               <div className="flex items-center gap-2">
                 <span className="font-semibold text-slate-200">{a.title}</span>
-                <span className="badge-yellow">Staff / Teachers</span>
+                <span className="badge-yellow">{a.audience === 'staff' ? 'Staff / Teachers' : a.audience === 'class' ? `Parents · Class ${a.targetClass || ''}` : 'All Parents'}</span>
                 {a.isUrgent && <span className="badge-yellow">Urgent</span>}
               </div>
               <p className="text-sm text-slate-400 mt-1">{a.body}</p>
@@ -71,7 +71,7 @@ export default function AdminAnnouncements() {
                 </div>
                 <div>
                   <div style={{fontWeight:700,color:'#fff',fontSize:15}}>New Announcement</div>
-                  <div style={{color:'#ddd6fe',fontSize:12,marginTop:1}}>Will be sent to all teachers / staff</div>
+                  <div style={{color:'#ddd6fe',fontSize:12,marginTop:1}}>Choose who should receive this announcement</div>
                 </div>
               </div>
               <button onClick={() => setModal(false)} style={{width:32,height:32,borderRadius:8,border:'none',background:'rgba(255,255,255,0.18)',cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center'}}>
@@ -91,6 +91,18 @@ export default function AdminAnnouncements() {
                   style={{background:'#fff',border:'1.5px solid #e2e8f0',color:'#1e293b',borderRadius:8,padding:'9px 12px',width:'100%',fontSize:13,outline:'none',resize:'none',boxSizing:'border-box'}}/>
               </div>
               <div>
+                <label style={{display:'block',fontSize:11,fontWeight:700,color:'#1e293b',marginBottom:6}}>Audience *</label>
+                <select value={form.audience} onChange={set('audience')} style={{background:'#fff',border:'1.5px solid #e2e8f0',color:'#1e293b',borderRadius:8,padding:'9px 12px',width:'100%',fontSize:13}}>
+                  <option value="staff">Teachers & Staff only</option>
+                  <option value="all">All parents</option>
+                  <option value="class">Parents of a selected class</option>
+                </select>
+              </div>
+              {form.audience === 'class' && <div>
+                <label style={{display:'block',fontSize:11,fontWeight:700,color:'#1e293b',marginBottom:6}}>Class *</label>
+                <input value={form.targetClass} onChange={set('targetClass')} required placeholder="e.g. Class 8" style={{background:'#fff',border:'1.5px solid #e2e8f0',color:'#1e293b',borderRadius:8,padding:'9px 12px',width:'100%',fontSize:13}}/>
+              </div>}
+              <div>
                 <label style={{display:'block',fontSize:11,fontWeight:700,color:'#1e293b',marginBottom:6}}>Schedule (optional)</label>
                 <input type="datetime-local" value={form.scheduledAt} onChange={set('scheduledAt')}
                   style={{background:'#fff',border:'1.5px solid #e2e8f0',color:'#1e293b',borderRadius:8,padding:'9px 12px',width:'100%',fontSize:13,outline:'none',boxSizing:'border-box'}}/>
@@ -99,8 +111,8 @@ export default function AdminAnnouncements() {
                 <input type="checkbox" checked={form.isUrgent} onChange={e => setForm(f => ({ ...f, isUrgent: e.target.checked }))} style={{accentColor:'#7c3aed',width:15,height:15}}/>
                 Mark as Urgent
               </label>
-              <div style={{padding:'10px 14px',background:'#faf5ff',borderRadius:8,border:'1px solid #ddd6fe',fontSize:12,color:'#6d28d9'}}>
-                This announcement will only be sent to <strong>teachers and staff</strong> — not to students or parents.
+              <div style={{padding:'10px 14px',background:'#eff6ff',borderRadius:8,border:'1px solid #bfdbfe',fontSize:12,color:'#1d4ed8'}}>
+                {form.audience === 'staff' ? 'Only teachers and staff will see this announcement.' : 'Parents in the selected audience will receive an SMS Horizon message when the notice is published (if an approved template is configured).'}
               </div>
               <div style={{display:'flex',gap:10,justifyContent:'flex-end',paddingTop:4}}>
                 <button type="button" onClick={() => setModal(false)}

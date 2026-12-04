@@ -45,6 +45,33 @@ router.post('/', authenticate, requireAdmin, async (req, res) => {
        b.scheduledAt||b.scheduled_at||null,
        req.user.id]
     );
+    // Send SMS Horizon notice only for school announcements that are live now.
+    // Scheduled announcements are handled when they become visible; never send early.
+    if (schoolId && ['all', 'class', 'students'].includes(rows[0].audience) && !rows[0].scheduled_at) {
+      try {
+        const messaging = require('../services/messaging');
+        const target = rows[0].audience === 'class' && rows[0].target_class
+          ? { type: 'class', class: rows[0].target_class } : { type: 'all' };
+        const { rows: students } = await db.query(
+          'SELECT id, name, class, parent_phone FROM students WHERE school_id=$1 AND is_active=true' +
+          (target.type === 'class' ? ' AND class=$2' : ''),
+          target.type === 'class' ? [schoolId, target.class] : [schoolId]
+        );
+        await messaging.sendSchoolMessage({
+          schoolId,
+          eventType: 'generalNotice',
+          recipients: students.filter(s => s.parent_phone).map(s => ({
+            mobile: s.parent_phone, name: s.name, entityId: s.id,
+            vars: { title: rows[0].title, notice: rows[0].title, message: rows[0].body || '', student: s.name, class: s.class || '' },
+          })),
+          referenceId: rows[0].id,
+          period: String(rows[0].id),
+          actor: req.user.username || req.user.id,
+        });
+      } catch (notifyError) {
+        console.warn('[Announcements] SMS Horizon notification failed:', notifyError.message);
+      }
+    }
     res.status(201).json(normalize(rows[0]));
   } catch (err) { res.status(400).json({ error: err.message }); }
 });

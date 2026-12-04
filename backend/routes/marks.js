@@ -22,7 +22,11 @@ router.get('/', authenticate, checkPermission, async (req, res) => {
     if (subject)   { q += ` AND subject=$${i++}`;    params.push(subject); }
     if (term)      { q += ` AND term=$${i++}`;       params.push(term); }
     if (studentId) { q += ` AND student_id=$${i++}`; params.push(studentId); }
-    if (req.user.role === 'teacher' && req.user.assignedSubjects?.length) {
+    // Fail closed: no subject assignment means no marks records are visible.
+    if (req.user.role === 'teacher' && (!Array.isArray(req.user.assignedSubjects) || req.user.assignedSubjects.length === 0)) {
+      return res.json([]);
+    }
+    if (req.user.role === 'teacher') {
       const { sql, next } = inClause(req.user.assignedSubjects, i);
       q += ` AND subject IN ${sql}`; params.push(...req.user.assignedSubjects); i = next;
     }
@@ -129,6 +133,28 @@ router.patch('/:id/lock', authenticate, async (req, res) => {
       [locked, req.params.id, req.user.schoolId]
     );
     if (!rows[0]) return res.status(404).json({ error: 'Not found' });
+    if (locked === true || locked === 'true') {
+      try {
+        const mark = rows[0];
+        const { rows: students } = await db.query(
+          'SELECT id, name, parent_phone FROM students WHERE id=$1 AND school_id=$2',
+          [mark.student_id, req.user.schoolId]
+        );
+        const student = students[0];
+        if (student && student.parent_phone) {
+          const messaging = require('../services/messaging');
+          await messaging.sendSchoolMessage({
+            schoolId: req.user.schoolId, eventType: 'examResult',
+            recipient: { mobile: student.parent_phone, name: student.name, entityId: student.id },
+            variables: { student: student.name, subject: mark.subject, term: mark.term,
+              marks: mark.marks_obtained, maxMarks: mark.max_marks, grade: mark.grade || '', remarks: mark.remarks || '' },
+            entityId: student.id,
+            period: [mark.term, mark.subject, mark.academic_year || ''].join(':'),
+            referenceId: mark.id, actor: req.user.username || req.user.id,
+          });
+        }
+      } catch (notifyError) { console.warn('[Marks] Result notification failed:', notifyError.message); }
+    }
     res.json(normalize(rows[0]));
   } catch (err) { res.status(400).json({ error: err.message }); }
 });
