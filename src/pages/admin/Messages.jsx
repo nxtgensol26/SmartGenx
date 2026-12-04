@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import ReactDOM from 'react-dom';
 import { MessageSquare, Send, Users, User, X, Clock, CheckCircle2 } from 'lucide-react';
 import api from '../../api';
@@ -16,7 +16,6 @@ export default function AdminMessages() {
   const [message, setMessage] = useState('');
   const [channel, setChannel] = useState('sms');
   const [sending, setSending] = useState(false);
-  const [activeTab, setActiveTab] = useState('history'); // 'history' | 'compose'
   const [searchQuery, setSearchQuery] = useState('');
 
   const load = () => {
@@ -71,7 +70,6 @@ export default function AdminMessages() {
     } finally { setSending(false); }
   };
 
-  const recipientList = recipientType === 'bulk_teachers' ? teachers : students;
 
   return (
     <div style={{display:'flex',flexDirection:'column',height:'100vh',overflow:'hidden'}}>
