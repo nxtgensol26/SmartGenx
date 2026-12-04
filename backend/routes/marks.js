@@ -1,7 +1,7 @@
 const router = require('express').Router();
 const { db, normalize, normalizeAll } = require('../services/dbRouter');
 const { authenticate } = require('../middleware/auth');
-const { inClause, isClassAssigned, isSubjectAssigned } = require('../services/sqlHelpers');
+const { inClause, classScope, isClassAssigned, isSubjectAssigned } = require('../services/sqlHelpers');
 
 const checkPermission = (req, res, next) => {
   const { role, permissions } = req.user;
@@ -23,12 +23,16 @@ router.get('/', authenticate, checkPermission, async (req, res) => {
     if (term)      { q += ` AND term=$${i++}`;       params.push(term); }
     if (studentId) { q += ` AND student_id=$${i++}`; params.push(studentId); }
     // Fail closed: no subject assignment means no marks records are visible.
-    if (req.user.role === 'teacher' && (!Array.isArray(req.user.assignedSubjects) || req.user.assignedSubjects.length === 0)) {
+    if (req.user.role === 'teacher' &&
+        (!Array.isArray(req.user.assignedSubjects) || req.user.assignedSubjects.length === 0 ||
+         !Array.isArray(req.user.assignedClasses) || req.user.assignedClasses.length === 0)) {
       return res.json([]);
     }
     if (req.user.role === 'teacher') {
       const { sql, next } = inClause(req.user.assignedSubjects, i);
       q += ` AND subject IN ${sql}`; params.push(...req.user.assignedSubjects); i = next;
+      const scoped = classScope(req.user.assignedClasses, i);
+      q += ` AND ${scoped.clause}`; params.push(...scoped.params); i = scoped.next;
     }
     q += ' ORDER BY class';
     const { rows } = await db.query(q, params);
