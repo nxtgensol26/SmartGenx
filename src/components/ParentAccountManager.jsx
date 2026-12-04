@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { KeyRound, Trash2, RefreshCw } from 'lucide-react';
 import api from '../api';
 import toast from 'react-hot-toast';
@@ -13,14 +13,14 @@ export default function ParentAccountManager({ studentId, studentName }) {
   const [form, setForm] = useState({ name: '', username: '', password: '' });
   const [busy, setBusy] = useState(false);
 
-  const load = () => {
+  const load = useCallback(() => {
     api.get('/parents').then(r => {
       const found = (Array.isArray(r.data) ? r.data : []).find(p => p.studentId === studentId);
       setParent(found || null);
     }).catch(() => setParent(null));
-  };
+  }, [studentId]);
 
-  useEffect(() => { load(); }, [studentId]);
+  useEffect(() => { load(); }, [load]);
 
   const create = async () => {
     if (!form.name.trim() || !form.username.trim() || !form.password.trim()) {
