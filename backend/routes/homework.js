@@ -12,8 +12,9 @@ function teacherHomeworkGuard(req, cls, section, subject) {
   if (!isClassAssigned(req.user.assignedClasses, cls, section)) {
     return `You are not assigned to class ${cls || '?'}${section ? '-' + section : ''}. Contact your admin.`;
   }
-  if (req.user.assignedSubjects?.length && subject && !isSubjectAssigned(req.user.assignedSubjects, subject)) {
-    return `You are not assigned to the subject "${subject}". Contact your admin.`;
+  if (!Array.isArray(req.user.assignedSubjects) || req.user.assignedSubjects.length === 0 ||
+      !subject || !isSubjectAssigned(req.user.assignedSubjects, subject)) {
+    return `You are not assigned to the subject "${subject || '?'}". Contact your admin.`;
   }
   return null;
 }
