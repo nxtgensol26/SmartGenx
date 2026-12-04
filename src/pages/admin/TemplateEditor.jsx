@@ -153,6 +153,7 @@ export default function TemplateEditor() {
   const logoFileRef = useRef();
   const dragRef     = useRef(null);
   const resizeRef   = useRef(null);
+  const keyboardActionsRef = useRef({});
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -161,8 +162,8 @@ export default function TemplateEditor() {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); }
       if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.shiftKey && e.key === 'z'))) { e.preventDefault(); redo(); }
-      if ((e.ctrlKey || e.metaKey) && e.key === 'd') { e.preventDefault(); duplicateSelected(); }
-      if ((e.key === 'Delete' || e.key === 'Backspace') && selId && editing !== selId) { deleteSelected(); }
+      if ((e.ctrlKey || e.metaKey) && e.key === 'd') { e.preventDefault(); keyboardActionsRef.current.duplicateSelected?.(); }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selId && editing !== selId) { keyboardActionsRef.current.deleteSelected?.(); }
       if (e.key === 'Escape') setSelId(null);
       if (selId && !e.ctrlKey) {
         const step = e.shiftKey ? 10 : 1;
@@ -271,6 +272,8 @@ export default function TemplateEditor() {
     setSelId(copy.id);
     setTimeout(commit, 0);
   };
+
+  keyboardActionsRef.current = { deleteSelected, duplicateSelected };
 
   const moveLayer = (dir) => {
     if (!selId) return;
