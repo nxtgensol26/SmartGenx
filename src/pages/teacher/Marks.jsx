@@ -36,7 +36,7 @@ export default function TeacherMarks() {
         if (err.response?.data?.blocked) setBlocked(true);
         else toast.error('Load failed');
       });
-  }, [selectedClass, subject, term, user?.permissions?.marks];
+  }, [selectedClass, subject, term, user?.permissions?.marks]);
 
   const setMark = (id, val) => setMarks(m => ({ ...m, [id]: val }));
 
