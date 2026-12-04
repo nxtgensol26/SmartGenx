@@ -135,6 +135,17 @@ router.get('/stats/:studentId', authenticate, checkPermission, async (req, res) 
       const to = `${year}-${String(month).padStart(2,'0')}-${lastDay}`;
       q += ` AND date>=$${i++} AND date<=$${i++}`; params.push(from, to);
     }
+    // Attendance statistics are student-specific too: enforce the same class
+    // boundary as the attendance list, and fail closed for unassigned teachers.
+    if (req.user.role === 'teacher') {
+      if (!Array.isArray(req.user.assignedClasses) || req.user.assignedClasses.length === 0) {
+        return res.json({ total: 0, present: 0, absent: 0, leave: 0, percentage: 0 });
+      }
+      const { clause, params: scopeParams, next } = classScope(req.user.assignedClasses, i);
+      q += ` AND ${clause}`;
+      params.push(...scopeParams);
+      i = next;
+    }
     const { rows } = await db.query(q, params);
     const total   = rows.length;
     const present = rows.filter(r => r.status === 'present').length;
