@@ -3,7 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { Eye, EyeOff, LogIn, PlusCircle } from 'lucide-react';
 import api from '../api';
 import toast from 'react-hot-toast';
-import { isNativePlatform, getAdminBase, setAdminBaseFromInput, ensureAdminConnection, hasProductionBackend, PROD_API_URL, diagnoseConnection } from '../mobile/connect';
+import { isNativePlatform, getAdminBase, setAdminBaseFromInput, ensureAdminConnection, hasProductionBackend, diagnoseConnection } from '../mobile/connect';
 import BrandLogo from '../components/BrandLogo';
 
 const inputStyle = {
