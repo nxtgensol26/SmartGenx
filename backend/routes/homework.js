@@ -83,6 +83,11 @@ router.post('/', authenticate, checkPermission, upload.single('file'), handleUpl
     } else if (classRows.length === 1) {
       resolvedClass = classRows[0].class;
       resolvedSection = classRows[0].section;
+    } else if (!classRows.length && req.user.role !== 'teacher') {
+      // Admins may prepare homework for a newly created class before students
+      // are enrolled. Teacher writes remain fail-closed without a resolvable class.
+      resolvedClass = String(b.class).trim();
+      resolvedSection = b.section || null;
     } else {
       return res.status(400).json({ error: 'Select a valid class or an exact class-section.' });
     }
