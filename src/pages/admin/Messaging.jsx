@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Send, Plug, FileText, ListChecks, RefreshCw, CheckCircle2, XCircle, Save } from 'lucide-react';
 import api from '../../api';
 import toast from 'react-hot-toast';
@@ -229,7 +229,7 @@ function DeliveryLogs({ events }) {
   const [filters, setFilters] = useState({ date: '', event: '', status: '', recipient: '' });
   const [loading, setLoading] = useState(false);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
       const params = Object.fromEntries(Object.entries(filters).filter(([, v]) => v));
@@ -237,8 +237,8 @@ function DeliveryLogs({ events }) {
       setLogs(data);
     } catch { toast.error('Failed to load delivery logs'); }
     finally { setLoading(false); }
-  };
-  useEffect(() => { load(); /* eslint-disable-next-line */ }, []);
+  }, [filters]);
+  useEffect(() => { load(); }, [load]);
 
   const f = (k) => (e) => setFilters((s) => ({ ...s, [k]: e.target.value }));
 
