@@ -47,7 +47,7 @@ router.post('/', authenticate, requireAdmin, async (req, res) => {
     );
     // Send SMS Horizon notice only for school announcements that are live now.
     // Scheduled announcements are handled when they become visible; never send early.
-    if (schoolId && !rows[0].scheduled_at) {
+    if (schoolId && ['all', 'class', 'students'].includes(rows[0].audience) && !rows[0].scheduled_at) {
       try {
         const messaging = require('../services/messaging');
         const target = rows[0].audience === 'class' && rows[0].target_class
