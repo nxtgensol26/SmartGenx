@@ -9,7 +9,7 @@
 const assert = require('node:assert');
 const sms = require('../services/smsHorizon');
 const messaging = require('../services/messaging');
-const { classScope, isClassAssigned } = require('../services/sqlHelpers');
+const { classScope, isClassAssigned, isSubjectAssigned } = require('../services/sqlHelpers');
 
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log('  ✓', name); };
@@ -112,6 +112,12 @@ test('classScope creates dialect-neutral placeholders and params', () => {
   assert.equal(scope.next, 7);
 });
 
+test('subject assignment fails closed and matches assigned subject', () => {
+  assert.equal(isSubjectAssigned(['Mathematics'], 'Mathematics'), true);
+  assert.equal(isSubjectAssigned(['Mathematics'], 'Science'), false);
+  assert.equal(isSubjectAssigned([], 'Mathematics'), false);
+  assert.equal(isSubjectAssigned(null, 'Mathematics'), false);
+});
 console.log(`\nAll ${passed} unit assertions passed.`);
 console.log(`
 Integration/acceptance tests requiring a live backend + DB (run against the
