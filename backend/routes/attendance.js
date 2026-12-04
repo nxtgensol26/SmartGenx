@@ -29,8 +29,12 @@ router.get('/', authenticate, checkPermission, async (req, res) => {
       const to = `${year}-${String(month).padStart(2,'0')}-${lastDay}`;
       q += ` AND date>=$${i++} AND date<=$${i++}`; params.push(from, to);
     }
+    // Fail closed: an unassigned teacher must never receive school-wide attendance.
+    if (req.user.role === 'teacher' && (!Array.isArray(req.user.assignedClasses) || req.user.assignedClasses.length === 0)) {
+      return res.json([]);
+    }
     // Teachers see attendance for their assigned classes only (not the whole school).
-    if (req.user.role === 'teacher' && req.user.assignedClasses?.length) {
+    if (req.user.role === 'teacher') {
       const { clause, params: sp, next } = classScope(req.user.assignedClasses, i);
       q += ` AND ${clause}`; params.push(...sp); i = next;
     }
