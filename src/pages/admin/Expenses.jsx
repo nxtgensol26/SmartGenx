@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import ReactDOM from 'react-dom';
-import { Plus, X, Trash2, Edit, TrendingDown, IndianRupee, Tag, Calendar, User, FileText } from 'lucide-react';
+import { Plus, X, Trash2, Edit, TrendingDown } from 'lucide-react';
 import api from '../../api';
 import toast from 'react-hot-toast';
 import DataTable from '../../components/DataTable';
