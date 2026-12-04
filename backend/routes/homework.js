@@ -2,10 +2,10 @@ const router = require('express').Router();
 const { db, normalize, normalizeAll } = require('../services/dbRouter');
 const { authenticate } = require('../middleware/auth');
 const { uploadDocument, handleUploadError } = require('../middleware/upload');
-const { classFilter, classScope, isClassAssigned, isSubjectAssigned } = require('../services/sqlHelpers');
+const { inClause, classFilter, classScope, isClassAssigned, isSubjectAssigned } = require('../services/sqlHelpers');
 
-// §16 — a teacher may only assign/edit/delete homework for a class (and, when
-// subjects are assigned, a subject) the admin actually gave them. Never trust
+// §16 — a teacher may only read/assign/edit/delete homework for a class and
+// subject the admin actually gave them. Never trust
 // the class/subject in the request body. Admins/superadmins skip this.
 function teacherHomeworkGuard(req, cls, section, subject) {
   if (req.user.role !== 'teacher') return null;
@@ -45,12 +45,18 @@ router.get('/', authenticate, checkPermission, async (req, res) => {
     }
     if (subject) { q += ` AND subject=$${i++}`; params.push(subject); }
     // Fail closed: no class assignment means no homework records are visible.
-    if (req.user.role === 'teacher' && (!Array.isArray(req.user.assignedClasses) || req.user.assignedClasses.length === 0)) {
+    if (req.user.role === 'teacher' &&
+        (!Array.isArray(req.user.assignedClasses) || req.user.assignedClasses.length === 0 ||
+         !Array.isArray(req.user.assignedSubjects) || req.user.assignedSubjects.length === 0)) {
       return res.json([]);
     }
     if (req.user.role === 'teacher') {
       const { clause, params: sp, next } = classScope(req.user.assignedClasses, i);
       q += ` AND ${clause}`; params.push(...sp); i = next;
+      const subjects = inClause(req.user.assignedSubjects, i);
+      q += ` AND subject IN ${subjects.sql}`;
+      params.push(...req.user.assignedSubjects);
+      i = subjects.next;
     }
     q += ' ORDER BY created_at DESC';
     const { rows } = await db.query(q, params);
