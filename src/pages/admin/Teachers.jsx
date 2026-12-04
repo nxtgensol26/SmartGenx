@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState, useRef, useCallback } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import ReactDOM from 'react-dom';
 import { Plus, Edit, Trash2, X, Lock, Unlock, Eye, EyeOff, RefreshCw, History, User, CreditCard, BookOpen, Shield, FileText } from 'lucide-react';
 import api, { resolveAssetBase } from '../../api';
