@@ -9,7 +9,7 @@
 const assert = require('node:assert');
 const sms = require('../services/smsHorizon');
 const messaging = require('../services/messaging');
-const { classScope, isClassAssigned, isSubjectAssigned } = require('../services/sqlHelpers');
+const { classFilter, classScope, isClassAssigned, isSubjectAssigned } = require('../services/sqlHelpers');
 
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log('  ✓', name); };
@@ -104,6 +104,15 @@ test('class assignment rejects unassigned class and missing scope', () => {
   assert.equal(isClassAssigned(['9-A'], '9', 'B'), false);
   assert.equal(isClassAssigned([], '9', 'A'), false);
   assert.equal(isClassAssigned(null, '9', 'A'), false);
+});
+test('classFilter accepts whole-class and exact class-section selectors', () => {
+  const whole = classFilter('9', 2);
+  assert.equal(whole.clause, "(class=$2 OR (COALESCE(class,'') || '-' || COALESCE(section,''))=$2)");
+  assert.deepEqual(whole.params, ['9']);
+  assert.equal(whole.next, 3);
+  const section = classFilter('9-A', 4);
+  assert.deepEqual(section.params, ['9-A']);
+  assert.equal(section.next, 5);
 });
 test('classScope creates dialect-neutral placeholders and params', () => {
   const scope = classScope(['9', '10-A'], 3);
