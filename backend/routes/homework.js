@@ -91,25 +91,33 @@ async function notifyHomeworkParents(schoolId, hw) {
       "SELECT id, name, class, parent_phone, parent_whats_app FROM students WHERE school_id=$1 AND class=$2 AND is_active=true",
       [schoolId, hw.class]);
     const smsMessaging = require('../services/messaging');
-    await smsMessaging.sendSchoolMessage({
-      schoolId, eventType: 'studentNotice',
-      recipients: students.filter(s => s.parent_phone).map(s => ({
-        mobile: s.parent_phone, name: s.name, entityId: s.id,
-        vars: { student: s.name, class: s.class || hw.class, subject: hw.subject || '',
-          title: hw.title, homework: hw.title, dueDate: hw.due_date || '', description: hw.description || '' },
-      })),
-      referenceId: hw.id, period: String(hw.id), actor: 'teacher',
-    });
+    try {
+      await smsMessaging.sendSchoolMessage({
+        schoolId, eventType: 'studentNotice',
+        recipients: students.filter(s => s.parent_phone).map(s => ({
+          mobile: s.parent_phone, name: s.name, entityId: s.id,
+          vars: { student: s.name, class: s.class || hw.class, subject: hw.subject || '',
+            title: hw.title, homework: hw.title, dueDate: hw.due_date || '', description: hw.description || '' },
+        })),
+        referenceId: hw.id, period: String(hw.id), actor: 'teacher',
+      });
+    } catch (smsError) {
+      console.warn('[Homework] parent SMS failed:', smsError.message);
+    }
     const recipients = students.filter(s => s.parent_whats_app);
     if (!recipients.length) return;
     const { sendWhatsApp } = require('../services/automationScheduler');
     const due = hw.due_date ? new Date(hw.due_date).toLocaleDateString('en-IN') : null;
     for (const s of recipients) {
-      await sendWhatsApp(school, s.parent_whats_app,
-        `New homework — ${school.name || 'School'}\n` +
-        `Class ${hw.class}${hw.subject ? ` · ${hw.subject}` : ''}\n` +
-        `${hw.title}${hw.description ? `\n${hw.description}` : ''}` +
-        `${due ? `\nDue: ${due}` : ''}`);
+      try {
+        await sendWhatsApp(school, s.parent_whats_app,
+          `New homework — ${school.name || 'School'}\n` +
+          `Class ${hw.class}${hw.subject ? ` · ${hw.subject}` : ''}\n` +
+          `${hw.title}${hw.description ? `\n${hw.description}` : ''}` +
+          `${due ? `\nDue: ${due}` : ''}`);
+      } catch (whatsAppError) {
+        console.warn(`[Homework] WhatsApp failed for student ${s.id}:`, whatsAppError.message);
+      }
     }
   } catch (err) {
     console.warn('[Homework] parent WhatsApp failed:', err.message);
