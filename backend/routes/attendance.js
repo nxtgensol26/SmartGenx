@@ -88,6 +88,39 @@ router.post('/bulk', authenticate, checkPermission, async (req, res) => {
         { action: `Marked attendance on ${formatDate(new Date())}`, timestamp: new Date().toISOString() }];
       await db.query('UPDATE teachers SET activity_log=$1 WHERE id=$2', [JSON.stringify(log), req.user.id]);
     }
+    // SMS Horizon: notify each absent student's parent after attendance is saved.
+    // The event is idempotent per student + school date, so resubmitting the
+    // same attendance batch cannot send duplicate alerts.
+    try {
+      const messaging = require('../services/messaging');
+      const absent = results.filter(r => String(r.status).toLowerCase() === 'absent');
+      for (const row of absent) {
+        const studentId = row.student_id || row.studentId;
+        const { rows: studentRows } = await db.query(
+          'SELECT id, name, class, section, parent_phone FROM students WHERE id=$1 AND school_id=$2',
+          [studentId, req.user.schoolId]
+        );
+        const student = studentRows[0];
+        if (!student || !student.parent_phone) continue;
+        await messaging.sendSchoolMessage({
+          schoolId: req.user.schoolId,
+          eventType: 'attendance',
+          recipient: { mobile: student.parent_phone, name: student.name, entityId: student.id },
+          variables: {
+            student: student.name,
+            class: [student.class, student.section].filter(Boolean).join('-'),
+            date: row.date,
+            status: 'ABSENT',
+            school: req.user.schoolId,
+          },
+          entityId: student.id,
+          period: String(row.date || records[0].date || new Date().toISOString().slice(0, 10)),
+          actor: req.user.username || req.user.id,
+        });
+      }
+    } catch (notifyError) {
+      console.warn('[Attendance] SMS Horizon notification failed:', notifyError.message);
+    }
     res.json(results);
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
