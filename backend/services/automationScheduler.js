@@ -213,6 +213,38 @@ const JOBS = {
   holidayNotices:   (school, cfg) => runHolidayNotices(school),
 };
 
+async function dispatchScheduledAnnouncements(school) {
+  const sid = school.school_id;
+  const { rows: due } = await db.query(
+    `SELECT a.* FROM announcements a
+     WHERE a.school_id=$1 AND a.scheduled_at IS NOT NULL AND a.scheduled_at <= $2
+       AND a.audience IN ('all','class')
+       AND NOT EXISTS (
+         SELECT 1 FROM message_logs ml
+         WHERE ml.school_id=a.school_id AND ml.reference_id=a.id AND ml.event_type='generalNotice'
+       )
+     ORDER BY a.scheduled_at ASC LIMIT 25`,
+    [sid, new Date().toISOString()]
+  );
+  if (!due.length) return;
+  const messaging = require('./messaging');
+  for (const notice of due) {
+    let q = 'SELECT id, name, class, parent_phone FROM students WHERE school_id=$1 AND is_active=true AND parent_phone IS NOT NULL';
+    const params = [sid];
+    if (notice.audience === 'class' && notice.target_class) { q += ' AND class=$2'; params.push(notice.target_class); }
+    const { rows: students } = await db.query(q, params);
+    const recipients = students.map(student => ({
+      mobile: student.parent_phone, name: student.name, entityId: student.id,
+      vars: { student: student.name, class: student.class || '', title: notice.title,
+        notice: notice.title, message: notice.body || '' },
+    }));
+    if (recipients.length) await messaging.sendSchoolMessage({
+      schoolId: sid, eventType: 'generalNotice', recipients,
+      referenceId: notice.id, period: String(notice.id), actor: 'scheduled-announcement',
+    });
+  }
+}
+
 async function tick() {
   const now = localTime();
   const today = localDate();
@@ -228,6 +260,8 @@ async function tick() {
   }
 
   for (const school of schools) {
+    try { await dispatchScheduledAnnouncements(school); }
+    catch (err) { console.error('[Automation] scheduled announcement failed:', err.message); }
     const auto = school.automations || {};
     const runs = auto._runs || {};
     let fired = false;
