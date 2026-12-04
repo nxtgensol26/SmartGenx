@@ -36,6 +36,25 @@ router.post('/', authenticate, requireAdmin, async (req, res) => {
        RETURNING *`,
       [req.user.schoolId, date, name, type || 'holiday', description || null]
     );
+    // Notify parents when the admin publishes a holiday.
+    try {
+      const messaging = require('../services/messaging');
+      const { rows: students } = await db.query(
+        'SELECT id, name, class, parent_phone FROM students WHERE school_id=$1 AND is_active=true AND parent_phone IS NOT NULL',
+        [req.user.schoolId]
+      );
+      await messaging.sendSchoolMessage({
+        schoolId: req.user.schoolId,
+        eventType: 'holidayNotice',
+        recipients: students.map(s => ({ mobile: s.parent_phone, name: s.name, entityId: s.id,
+          vars: { student: s.name, class: s.class || '', holiday: rows[0].name, date: rows[0].date, description: rows[0].description || '' } })),
+        referenceId: rows[0].id,
+        period: String(rows[0].date),
+        actor: req.user.username || req.user.id,
+      });
+    } catch (notifyError) {
+      console.warn('[Holidays] SMS Horizon notification failed:', notifyError.message);
+    }
     res.status(201).json(normalize(rows[0]));
   } catch (err) { res.status(400).json({ error: err.message }); }
 });
