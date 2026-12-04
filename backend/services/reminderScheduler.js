@@ -70,6 +70,9 @@ const processReminder = async (schoolId, reminder) => {
   }
 
   const logEntries = [];
+  const messaging = require('./messaging');
+  const schoolRows = await db.query('SELECT name FROM schools WHERE school_id=$1', [schoolId]).catch(() => ({ rows: [] }));
+  const schoolName = schoolRows.rows[0]?.name || schoolId;
   for (const { student, fee } of pairs) {
     if (!student?.parent_phone) continue;
     const msg = fillTemplate(reminder.message_template || '', {
@@ -81,6 +84,16 @@ const processReminder = async (schoolId, reminder) => {
       const r = await sendSMS(student.parent_phone, msg);
       logEntries.push({ sentAt: new Date().toISOString(), recipient: student.parent_phone, status: r.status, channel: 'sms' });
     }
+    // SMS Horizon RCS/SMS uses the school's own approved feeReminder template.
+    await messaging.sendSchoolMessage({
+      schoolId, eventType: 'feeReminder',
+      recipient: { mobile: student.parent_phone, name: student.name, entityId: student.id },
+      variables: { student: student.name, amount: fee.balance ?? fee.total_due,
+        dueDate: fee.due_date ? formatDate(fee.due_date) : 'N/A', school: schoolName },
+      entityId: student.id,
+      period: (reminder.id ? String(reminder.id) + ':' : '') + new Date().toISOString().slice(0, 10),
+      referenceId: reminder.id || undefined,
+    }).catch(() => {});
     if (reminder.channels?.whatsapp && student.parent_whats_app) {
       const r = await sendWhatsApp(student.parent_whats_app, msg);
       logEntries.push({ sentAt: new Date().toISOString(), recipient: student.parent_whats_app, status: r.status, channel: 'whatsapp' });
