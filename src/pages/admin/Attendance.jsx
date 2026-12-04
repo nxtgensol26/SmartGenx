@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import ReactDOM from 'react-dom';
-import { ClipboardList, Check, X, Save, CalendarOff, Plus, Trash2 } from 'lucide-react';
+import { ClipboardList, X, Save, CalendarOff, Plus, Trash2 } from 'lucide-react';
 import api from '../../api';
 import toast from 'react-hot-toast';
 import DataTable from '../../components/DataTable';

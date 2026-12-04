@@ -19,6 +19,14 @@ function inClause(values, start) {
  * or "9-A" (admins enter both). Matches the row's `class` OR `class-section`.
  * Returns { clause, params, next } to splice into a WHERE.
  */
+function classFilter(value, start) {
+  return {
+    clause: `(class=$${start} OR (COALESCE(class,'') || '-' || COALESCE(section,''))=$${start})`,
+    params: [value],
+    next: start + 1,
+  };
+}
+
 function classScope(assignedClasses, start) {
   const n = assignedClasses.length;
   const p1 = placeholders(n, start);
@@ -52,4 +60,4 @@ function isSubjectAssigned(assignedSubjects, subject) {
   return assignedSubjects.map((x) => String(x).trim().toLowerCase()).includes(s);
 }
 
-module.exports = { inClause, classScope, isClassAssigned, isSubjectAssigned };
+module.exports = { inClause, classFilter, classScope, isClassAssigned, isSubjectAssigned };

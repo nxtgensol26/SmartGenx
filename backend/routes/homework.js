@@ -2,18 +2,19 @@ const router = require('express').Router();
 const { db, normalize, normalizeAll } = require('../services/dbRouter');
 const { authenticate } = require('../middleware/auth');
 const { uploadDocument, handleUploadError } = require('../middleware/upload');
-const { classScope, isClassAssigned, isSubjectAssigned } = require('../services/sqlHelpers');
+const { inClause, classFilter, classScope, isClassAssigned, isSubjectAssigned } = require('../services/sqlHelpers');
 
-// §16 — a teacher may only assign/edit/delete homework for a class (and, when
-// subjects are assigned, a subject) the admin actually gave them. Never trust
+// §16 — a teacher may only read/assign/edit/delete homework for a class and
+// subject the admin actually gave them. Never trust
 // the class/subject in the request body. Admins/superadmins skip this.
 function teacherHomeworkGuard(req, cls, section, subject) {
   if (req.user.role !== 'teacher') return null;
   if (!isClassAssigned(req.user.assignedClasses, cls, section)) {
     return `You are not assigned to class ${cls || '?'}${section ? '-' + section : ''}. Contact your admin.`;
   }
-  if (req.user.assignedSubjects?.length && subject && !isSubjectAssigned(req.user.assignedSubjects, subject)) {
-    return `You are not assigned to the subject "${subject}". Contact your admin.`;
+  if (!Array.isArray(req.user.assignedSubjects) || req.user.assignedSubjects.length === 0 ||
+      !subject || !isSubjectAssigned(req.user.assignedSubjects, subject)) {
+    return `You are not assigned to the subject "${subject || '?'}". Contact your admin.`;
   }
   return null;
 }
@@ -36,15 +37,26 @@ router.get('/', authenticate, checkPermission, async (req, res) => {
     const { class: cls, subject } = req.query;
     let q = 'SELECT * FROM homeworks WHERE school_id=$1';
     const params = [req.user.schoolId]; let i = 2;
-    if (cls)     { q += ` AND class=$${i++}`;   params.push(cls); }
+    if (cls) {
+      const scopedClass = classFilter(cls, i);
+      q += ` AND ${scopedClass.clause}`;
+      params.push(...scopedClass.params);
+      i = scopedClass.next;
+    }
     if (subject) { q += ` AND subject=$${i++}`; params.push(subject); }
     // Fail closed: no class assignment means no homework records are visible.
-    if (req.user.role === 'teacher' && (!Array.isArray(req.user.assignedClasses) || req.user.assignedClasses.length === 0)) {
+    if (req.user.role === 'teacher' &&
+        (!Array.isArray(req.user.assignedClasses) || req.user.assignedClasses.length === 0 ||
+         !Array.isArray(req.user.assignedSubjects) || req.user.assignedSubjects.length === 0)) {
       return res.json([]);
     }
     if (req.user.role === 'teacher') {
       const { clause, params: sp, next } = classScope(req.user.assignedClasses, i);
       q += ` AND ${clause}`; params.push(...sp); i = next;
+      const subjects = inClause(req.user.assignedSubjects, i);
+      q += ` AND subject IN ${subjects.sql}`;
+      params.push(...req.user.assignedSubjects);
+      i = subjects.next;
     }
     q += ' ORDER BY created_at DESC';
     const { rows } = await db.query(q, params);
@@ -55,13 +67,44 @@ router.get('/', authenticate, checkPermission, async (req, res) => {
 router.post('/', authenticate, checkPermission, upload.single('file'), handleUploadError, async (req, res) => {
   try {
     const b = req.body;
-    const denied = teacherHomeworkGuard(req, b.class, b.section, b.subject);
+    if (!b.class) return res.status(400).json({ error: 'Class is required.' });
+
+    // Resolve class-section selectors (for example "9-A") to the canonical
+    // student class and section before storing or notifying parents.
+    const { rows: classRows } = await db.query(
+      `SELECT DISTINCT class, section FROM students
+       WHERE school_id=$1 AND (class=$2 OR (COALESCE(class,'') || '-' || COALESCE(section,''))=$2)`,
+      [req.user.schoolId, String(b.class).trim()]
+    );
+    const directClassRows = classRows.filter(row => String(row.class || '').trim() === String(b.class).trim());
+    let resolvedClass, resolvedSection;
+    if (b.section) {
+      const match = directClassRows.find(row => String(row.section || '').trim() === String(b.section).trim());
+      if (!match) return res.status(400).json({ error: 'Selected class and section do not exist in this school.' });
+      resolvedClass = match.class;
+      resolvedSection = match.section;
+    } else if (directClassRows.length) {
+      resolvedClass = directClassRows[0].class;
+      resolvedSection = null; // selecting a whole class covers every section
+    } else if (classRows.length === 1) {
+      resolvedClass = classRows[0].class;
+      resolvedSection = classRows[0].section;
+    } else if (!classRows.length && req.user.role !== 'teacher') {
+      // Admins may prepare homework for a newly created class before students
+      // are enrolled. Teacher writes remain fail-closed without a resolvable class.
+      resolvedClass = String(b.class).trim();
+      resolvedSection = b.section || null;
+    } else {
+      return res.status(400).json({ error: 'Select a valid class or an exact class-section.' });
+    }
+
+    const denied = teacherHomeworkGuard(req, resolvedClass, resolvedSection, b.subject);
     if (denied) return res.status(403).json({ error: denied, code: 'NOT_ASSIGNED' });
     const fileUrl = req.file ? `/uploads/homework/${req.file.filename}` : null;
     const { rows } = await db.query(
       `INSERT INTO homeworks (school_id, class, section, subject, title, description, due_date, file_url, assigned_by)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
-      [req.user.schoolId, b.class, b.section, b.subject, b.title, b.description,
+      [req.user.schoolId, resolvedClass, resolvedSection, b.subject, b.title, b.description,
        b.dueDate||b.due_date||null, fileUrl, req.user.id]
     );
     if (req.user.role === 'teacher') {
@@ -88,28 +131,37 @@ async function notifyHomeworkParents(schoolId, hw) {
     const school = schoolRows[0];
     if (!school) return;
     const { rows: students } = await db.query(
-      "SELECT id, name, class, parent_phone, parent_whats_app FROM students WHERE school_id=$1 AND class=$2 AND is_active=true",
-      [schoolId, hw.class]);
+      "SELECT id, name, class, parent_phone, parent_whats_app FROM students WHERE school_id=$1 AND class=$2 AND is_active=true" +
+        (hw.section ? ' AND section=$3' : ''),
+      hw.section ? [schoolId, hw.class, hw.section] : [schoolId, hw.class]);
     const smsMessaging = require('../services/messaging');
-    await smsMessaging.sendSchoolMessage({
-      schoolId, eventType: 'studentNotice',
-      recipients: students.filter(s => s.parent_phone).map(s => ({
-        mobile: s.parent_phone, name: s.name, entityId: s.id,
-        vars: { student: s.name, class: s.class || hw.class, subject: hw.subject || '',
-          title: hw.title, homework: hw.title, dueDate: hw.due_date || '', description: hw.description || '' },
-      })),
-      referenceId: hw.id, period: String(hw.id), actor: 'teacher',
-    });
+    try {
+      await smsMessaging.sendSchoolMessage({
+        schoolId, eventType: 'studentNotice',
+        recipients: students.filter(s => s.parent_phone).map(s => ({
+          mobile: s.parent_phone, name: s.name, entityId: s.id,
+          vars: { student: s.name, class: s.class || hw.class, subject: hw.subject || '',
+            title: hw.title, homework: hw.title, dueDate: hw.due_date || '', description: hw.description || '' },
+        })),
+        referenceId: hw.id, period: String(hw.id), actor: 'teacher',
+      });
+    } catch (smsError) {
+      console.warn('[Homework] parent SMS failed:', smsError.message);
+    }
     const recipients = students.filter(s => s.parent_whats_app);
     if (!recipients.length) return;
     const { sendWhatsApp } = require('../services/automationScheduler');
     const due = hw.due_date ? new Date(hw.due_date).toLocaleDateString('en-IN') : null;
     for (const s of recipients) {
-      await sendWhatsApp(school, s.parent_whats_app,
-        `New homework — ${school.name || 'School'}\n` +
-        `Class ${hw.class}${hw.subject ? ` · ${hw.subject}` : ''}\n` +
-        `${hw.title}${hw.description ? `\n${hw.description}` : ''}` +
-        `${due ? `\nDue: ${due}` : ''}`);
+      try {
+        await sendWhatsApp(school, s.parent_whats_app,
+          `New homework — ${school.name || 'School'}\n` +
+          `Class ${hw.class}${hw.subject ? ` · ${hw.subject}` : ''}\n` +
+          `${hw.title}${hw.description ? `\n${hw.description}` : ''}` +
+          `${due ? `\nDue: ${due}` : ''}`);
+      } catch (whatsAppError) {
+        console.warn(`[Homework] WhatsApp failed for student ${s.id}:`, whatsAppError.message);
+      }
     }
   } catch (err) {
     console.warn('[Homework] parent WhatsApp failed:', err.message);

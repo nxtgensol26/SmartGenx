@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import ReactDOM from 'react-dom';
 import { Plus, Trash2, X, CalendarDays, Clock, BookOpen, Save, Edit2, ChevronRight } from 'lucide-react';
 import api from '../../api';
@@ -48,10 +48,7 @@ const subjectColor = (subject) => {
   return SUBJECT_PALETTE[h % SUBJECT_PALETTE.length];
 };
 
-const getUser = () => { try { return JSON.parse(localStorage.getItem('sgx_user')); } catch { return null; } };
-
 export default function AdminExams() {
-  const user = getUser();
   const printRef = useRef();
   const [exams, setExams] = useState([]);
   const [loading, setLoading] = useState(true);

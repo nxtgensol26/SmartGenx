@@ -1,6 +1,6 @@
-﻿import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import ReactDOM from 'react-dom';
-import { CheckSquare, X, Save, Users, BookOpen } from 'lucide-react';
+import { CheckSquare, X, Save, Users } from 'lucide-react';
 import api from '../../api';
 import toast from 'react-hot-toast';
 import BlockedPage from '../../components/BlockedPage';
@@ -29,7 +29,7 @@ export default function TeacherAttendance() {
 
   useEffect(() => {
     if (!user?.permissions?.attendance) { setBlocked(true); return; }
-  }, []);
+  }, [user?.permissions?.attendance]);
 
   useEffect(() => {
     if (!selectedClass) return;

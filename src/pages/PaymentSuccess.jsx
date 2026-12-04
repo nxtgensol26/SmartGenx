@@ -12,7 +12,6 @@ export default function PaymentSuccess() {
 
   const [status,  setStatus]  = useState('loading'); // 'loading' | 'active' | 'pending' | 'error'
   const [schoolId, setSchoolId] = useState(null);
-  const [attempts, setAttempts] = useState(0);
 
   useEffect(() => {
     if (!sessionId) { setStatus('error'); return; }
@@ -20,6 +19,7 @@ export default function PaymentSuccess() {
     // We don't know the schoolId from sessionId directly without a backend lookup.
     // We stored stripe_session_id in the DB — look it up.
     let timer;
+    let attempts = 0;
 
     const poll = async () => {
       try {
@@ -30,7 +30,7 @@ export default function PaymentSuccess() {
         } else if (attempts >= MAX_POLLS) {
           setStatus('pending'); // webhook may be slow — tell user to wait
         } else {
-          setAttempts(a => a + 1);
+          attempts += 1;
           timer = setTimeout(poll, POLL_INTERVAL);
         }
       } catch {

@@ -286,7 +286,7 @@ export default function AdminStudents() {
   const [searchText, setSearchText] = useState('');
 
   /* ── load ── */
-  const load = () => {
+  const load = useCallback(() => {
     setLoading(true);
     const params = {};
     if (searchText.trim()) params[searchMode] = searchText.trim();
@@ -294,13 +294,12 @@ export default function AdminStudents() {
       .then(r => setStudents(r.data))
       .catch(() => toast.error('Load failed'))
       .finally(() => setLoading(false));
-  };
-  useEffect(load, []);
-  // Debounced re-search as the user types/switches search field.
+  }, [searchText, searchMode]);
+  // Debounced initial load and re-search as the user types/switches search field.
   useEffect(() => {
     const t = setTimeout(load, 300);
     return () => clearTimeout(t);
-  }, [searchText, searchMode]);
+  }, [load]);
 
   /* ── derived lists for filters ── */
   const classList   = [...new Set(students.map(s => s.class).filter(Boolean))].sort((a, b) => Number(a) - Number(b) || a.localeCompare(b));

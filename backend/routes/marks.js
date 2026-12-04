@@ -1,7 +1,7 @@
 const router = require('express').Router();
 const { db, normalize, normalizeAll } = require('../services/dbRouter');
 const { authenticate } = require('../middleware/auth');
-const { inClause, classScope, isClassAssigned, isSubjectAssigned } = require('../services/sqlHelpers');
+const { inClause, classFilter, classScope, isClassAssigned, isSubjectAssigned } = require('../services/sqlHelpers');
 
 const checkPermission = (req, res, next) => {
   const { role, permissions } = req.user;
@@ -18,7 +18,12 @@ router.get('/', authenticate, checkPermission, async (req, res) => {
     const { class: cls, subject, term, studentId } = req.query;
     let q = 'SELECT * FROM marks WHERE school_id=$1';
     const params = [req.user.schoolId]; let i = 2;
-    if (cls)       { q += ` AND class=$${i++}`;      params.push(cls); }
+    if (cls) {
+      const scopedClass = classFilter(cls, i);
+      q += ` AND ${scopedClass.clause}`;
+      params.push(...scopedClass.params);
+      i = scopedClass.next;
+    }
     if (subject)   { q += ` AND subject=$${i++}`;    params.push(subject); }
     if (term)      { q += ` AND term=$${i++}`;       params.push(term); }
     if (studentId) { q += ` AND student_id=$${i++}`; params.push(studentId); }
@@ -45,6 +50,25 @@ router.post('/', authenticate, checkPermission, async (req, res) => {
     const b = req.body;
     const studentId = b.studentId || b.student_id;
 
+    if (!studentId) return res.status(400).json({ error: 'Student is required.' });
+    // Never trust the class supplied by the browser. Resolve the student inside
+    // the authenticated school and use the student's canonical class/section.
+    const { rows: studentRows } = await db.query(
+      'SELECT id, class, section FROM students WHERE id=$1 AND school_id=$2',
+      [studentId, req.user.schoolId]
+    );
+    const student = studentRows[0];
+    if (!student) return res.status(404).json({ error: 'Student not found in this school.' });
+    const canonicalClass = String(student.class || '').trim();
+    const canonicalClassSection = [canonicalClass, String(student.section || '').trim()].filter(Boolean).join('-');
+    if (b.class != null && ![canonicalClass, canonicalClassSection].includes(String(b.class).trim())) {
+      return res.status(400).json({ error: 'Selected class does not match the student record.' });
+    }
+    if (b.section != null && String(b.section).trim() !== String(student.section || '').trim()) {
+      return res.status(400).json({ error: 'Selected section does not match the student record.' });
+    }
+    const studentClass = student.class;
+    const studentSection = student.section;
     // Validation: marks must be numeric, non-negative, and not exceed the max.
     const max = Number(b.maxMarks ?? b.max_marks);
     const obtained = Number(b.marksObtained ?? b.marks_obtained);
@@ -66,9 +90,9 @@ router.post('/', authenticate, checkPermission, async (req, res) => {
           code: 'NOT_ASSIGNED',
         });
       }
-      if (req.user.assignedClasses?.length && !isClassAssigned(req.user.assignedClasses, b.class, b.section)) {
+      if (!isClassAssigned(req.user.assignedClasses, studentClass, studentSection)) {
         return res.status(403).json({
-          error: `You are not assigned to class ${b.class || '?'}${b.section ? '-' + b.section : ''}. Contact your admin.`,
+          error: `You are not assigned to class ${studentClass || '?'}${studentSection ? '-' + studentSection : ''}. Contact your admin.`,
           code: 'NOT_ASSIGNED',
         });
       }
@@ -83,7 +107,7 @@ router.post('/', authenticate, checkPermission, async (req, res) => {
       const { rows } = await db.query(
         `UPDATE marks SET class=$1, section=$2, max_marks=$3, marks_obtained=$4, grade=$5,
          remarks=$6, academic_year=$7, entered_by=$8 WHERE id=$9 RETURNING *`,
-        [b.class, b.section, b.maxMarks||b.max_marks, b.marksObtained||b.marks_obtained,
+        [studentClass, studentSection, b.maxMarks ?? b.max_marks, b.marksObtained ?? b.marks_obtained,
          b.grade, b.remarks, b.academicYear||b.academic_year, req.user.id, existing[0].id]
       );
       return res.json(normalize(rows[0]));
@@ -92,8 +116,8 @@ router.post('/', authenticate, checkPermission, async (req, res) => {
       `INSERT INTO marks (school_id, student_id, class, section, subject, term, max_marks,
         marks_obtained, grade, remarks, academic_year, entered_by)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
-      [req.user.schoolId, studentId, b.class, b.section, b.subject, b.term,
-       b.maxMarks||b.max_marks, b.marksObtained||b.marks_obtained,
+      [req.user.schoolId, studentId, studentClass, studentSection, b.subject, b.term,
+       b.maxMarks ?? b.max_marks, b.marksObtained ?? b.marks_obtained,
        b.grade, b.remarks, b.academicYear||b.academic_year, req.user.id]
     );
     if (req.user.role === 'teacher') {

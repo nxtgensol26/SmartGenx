@@ -6,7 +6,7 @@ const { authenticate, requireAdmin, requireTeacher, requireStaff, requireCashier
 const { buildSet } = require('../services/db');
 const { uploadPhoto, uploadSecureDocument, handleUploadError, SECURE_UPLOAD_BASE } = require('../middleware/upload');
 const { studentRules, validId } = require('../middleware/validate');
-const { classScope } = require('../services/sqlHelpers');
+const { classFilter, classScope } = require('../services/sqlHelpers');
 const { notify } = require('../services/notify');
 
 const upload = uploadPhoto('students');
@@ -221,13 +221,20 @@ router.get('/', authenticate, requireStaff, async (req, res) => {
     const clauses = ['school_id=$1'];
     const params = [schoolId];
 
-    if (role === 'teacher' && assignedClasses?.length) {
+    if (role === 'teacher') {
+      // Fail closed: a teacher with no class assignment must not see the
+      // entire school's student directory.
+      if (!Array.isArray(assignedClasses) || assignedClasses.length === 0) return res.json([]);
       // Dialect-safe scope (Postgres ANY() breaks on the offline SQLite).
       const { clause, params: sp } = classScope(assignedClasses, params.length + 1);
       clauses.push(clause);
       params.push(...sp);
     }
-    if (cls) { params.push(cls); clauses.push(`class=$${params.length}`); }
+    if (cls) {
+      const scopedClass = classFilter(cls, params.length + 1);
+      clauses.push(scopedClass.clause);
+      params.push(...scopedClass.params);
+    }
     if (q) {
       params.push(`%${q.toLowerCase()}%`);
       clauses.push(`(LOWER(name) LIKE $${params.length} OR LOWER(admission_no) LIKE $${params.length} OR LOWER(roll_no) LIKE $${params.length})`);

@@ -9,6 +9,7 @@
 const assert = require('node:assert');
 const sms = require('../services/smsHorizon');
 const messaging = require('../services/messaging');
+const { classFilter, classScope, isClassAssigned, isSubjectAssigned } = require('../services/sqlHelpers');
 
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log('  ✓', name); };
@@ -94,6 +95,38 @@ test('no entity and no period => no key (manual/test sends not deduped)', () => 
   assert.equal(messaging.idempotencyKey({ schoolId: 'A', eventType: 'test' }), null);
 });
 
+console.log('teacher scope — class and section authorization');
+test('class assignment accepts whole class and exact section', () => {
+  assert.equal(isClassAssigned(['9'], '9', 'A'), true);
+  assert.equal(isClassAssigned(['9-A'], '9', 'A'), true);
+});
+test('class assignment rejects unassigned class and missing scope', () => {
+  assert.equal(isClassAssigned(['9-A'], '9', 'B'), false);
+  assert.equal(isClassAssigned([], '9', 'A'), false);
+  assert.equal(isClassAssigned(null, '9', 'A'), false);
+});
+test('classFilter accepts whole-class and exact class-section selectors', () => {
+  const whole = classFilter('9', 2);
+  assert.equal(whole.clause, "(class=$2 OR (COALESCE(class,'') || '-' || COALESCE(section,''))=$2)");
+  assert.deepEqual(whole.params, ['9']);
+  assert.equal(whole.next, 3);
+  const section = classFilter('9-A', 4);
+  assert.deepEqual(section.params, ['9-A']);
+  assert.equal(section.next, 5);
+});
+test('classScope creates dialect-neutral placeholders and params', () => {
+  const scope = classScope(['9', '10-A'], 3);
+  assert.equal(scope.clause, "(class IN ($3,$4) OR (COALESCE(class,'') || '-' || COALESCE(section,'')) IN ($5,$6))");
+  assert.deepEqual(scope.params, ['9', '10-A', '9', '10-A']);
+  assert.equal(scope.next, 7);
+});
+
+test('subject assignment fails closed and matches assigned subject', () => {
+  assert.equal(isSubjectAssigned(['Mathematics'], 'Mathematics'), true);
+  assert.equal(isSubjectAssigned(['Mathematics'], 'Science'), false);
+  assert.equal(isSubjectAssigned([], 'Mathematics'), false);
+  assert.equal(isSubjectAssigned(null, 'Mathematics'), false);
+});
 console.log(`\nAll ${passed} unit assertions passed.`);
 console.log(`
 Integration/acceptance tests requiring a live backend + DB (run against the

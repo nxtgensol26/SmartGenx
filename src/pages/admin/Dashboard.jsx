@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Users, Trophy, Plus, Edit2, Trash2, X, Check, CalendarDays, BarChart3, TrendingDown, TrendingUp, Wallet, Cake, RefreshCw, IndianRupee, Hourglass, GraduationCap, Briefcase, ClipboardList, Megaphone, UserCog, Settings as SettingsIcon } from 'lucide-react';
+import { Users, Trophy, Plus, Edit2, Trash2, X, Check, CalendarDays, BarChart3, TrendingDown, TrendingUp, Wallet, Cake, RefreshCw, IndianRupee, Hourglass, GraduationCap, Briefcase, ClipboardList, Megaphone, Settings as SettingsIcon } from 'lucide-react';
 import api from '../../api';
 import { formatDayMonth } from '../../utils/date';
 
@@ -110,7 +110,7 @@ function FinanceGraph({ feeSummary, expenseSummary }) {
 
 export default function AdminDashboard() {
   const user  = getUser();
-  const nowDt = new Date();
+  const [nowDt] = useState(() => new Date());
   const [selectedYear,  setSelectedYear]  = useState(nowDt.getFullYear());
   const [selectedMonth, setSelectedMonth] = useState(nowDt.getMonth());
   const [stats,         setStats]         = useState({ teachers:0, students:0, parents:0, staff:0 });

@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import ReactDOM from 'react-dom';
 import { Plus, X, Receipt, Trash2, AlertCircle, IndianRupee, Printer, Eye, ChevronDown, ChevronRight, User, CheckCircle2, MessageCircle, RotateCcw } from 'lucide-react';
 import api from '../../api';
