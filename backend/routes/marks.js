@@ -1,7 +1,7 @@
 const router = require('express').Router();
 const { db, normalize, normalizeAll } = require('../services/dbRouter');
 const { authenticate } = require('../middleware/auth');
-const { inClause, classScope, isClassAssigned, isSubjectAssigned } = require('../services/sqlHelpers');
+const { inClause, classFilter, classScope, isClassAssigned, isSubjectAssigned } = require('../services/sqlHelpers');
 
 const checkPermission = (req, res, next) => {
   const { role, permissions } = req.user;
@@ -18,7 +18,12 @@ router.get('/', authenticate, checkPermission, async (req, res) => {
     const { class: cls, subject, term, studentId } = req.query;
     let q = 'SELECT * FROM marks WHERE school_id=$1';
     const params = [req.user.schoolId]; let i = 2;
-    if (cls)       { q += ` AND class=$${i++}`;      params.push(cls); }
+    if (cls) {
+      const scopedClass = classFilter(cls, i);
+      q += ` AND ${scopedClass.clause}`;
+      params.push(...scopedClass.params);
+      i = scopedClass.next;
+    }
     if (subject)   { q += ` AND subject=$${i++}`;    params.push(subject); }
     if (term)      { q += ` AND term=$${i++}`;       params.push(term); }
     if (studentId) { q += ` AND student_id=$${i++}`; params.push(studentId); }
