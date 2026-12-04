@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useCallback, useEffect, useState, useRef } from 'react';
 import ReactDOM from 'react-dom';
 import { Plus, X, CheckCircle, Clock, BookOpen } from 'lucide-react';
 import api from '../../api';
@@ -23,18 +23,18 @@ export default function TeacherHomework() {
   const [del, setDel] = useState(null);
   const printRef = useRef();
 
-  const load = () => {
+  const load = useCallback(() => {
     setLoading(true);
     api.get('/homework').then(r => setHomework(Array.isArray(r.data) ? r.data : [])).catch(err => {
       if (err.response?.data?.blocked) setBlocked(true);
       else toast.error('Load failed');
     }).finally(() => setLoading(false));
-  };
+  }, []);
 
   useEffect(() => {
     if (!user?.permissions?.homework) { setBlocked(true); return; }
     load();
-  }, []);
+  }, [load, user?.permissions?.homework]);
 
   const set = (k) => (e) => setForm(f => ({ ...f, [k]: e.target.value }));
 
