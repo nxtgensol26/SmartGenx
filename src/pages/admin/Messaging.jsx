@@ -11,6 +11,8 @@ const EVENT_LABELS = {
   studentRegistration: 'Student Registration',
   studentNotice: 'Student / Parent Notice',
   examResult: 'Examination / Result',
+  examSchedule: 'Exam Schedule',
+  examReminder: 'Exam Reminder',
   generalNotice: 'General School Notice',
   holidayNotice: 'Holiday Notice',
   importantAnnouncement: 'Important Announcement',
