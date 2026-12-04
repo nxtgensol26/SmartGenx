@@ -21,7 +21,7 @@ function inClause(values, start) {
  */
 function classFilter(value, start) {
   return {
-    clause: `(class=${start} OR (COALESCE(class,'') || '-' || COALESCE(section,''))=${start})`,
+    clause: `(class=$${start} OR (COALESCE(class,'') || '-' || COALESCE(section,''))=$${start})`,
     params: [value],
     next: start + 1,
   };
