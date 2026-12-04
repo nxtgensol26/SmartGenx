@@ -36,7 +36,7 @@ export default function TeacherMarks() {
         if (err.response?.data?.blocked) setBlocked(true);
         else toast.error('Load failed');
       });
-  }, [selectedClass, subject, term, user?.permissions?.marks];
+  }, [selectedClass, subject, term, user?.permissions?.marks]);
 
   const setMark = (id, val) => setMarks(m => ({ ...m, [id]: val }));
 
@@ -149,7 +149,6 @@ export default function TeacherMarks() {
         </table>
       </div>
 
-      {/* Post Marks Footer */}
       {students.length > 0 && (
         <div className="card" style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,background:'rgba(99,102,241,0.08)',border:'1px solid rgba(99,102,241,0.25)'}}>
           <div>
@@ -163,7 +162,6 @@ export default function TeacherMarks() {
           </button>
         </div>
       )}
-
     </div>
   );
 }
