@@ -101,6 +101,20 @@ router.post('/send', authenticate, requireAdmin, async (req, res) => {
         const r = await sendWhatsApp(student.parent_whats_app, msg);
         logEntries.push({ sentAt: new Date().toISOString(), recipient: student.parent_whats_app, channel: 'whatsapp', status: r.status });
       }
+      // Also use the school's approved SMS Horizon fee-reminder template.
+      try {
+        const messaging = require('../services/messaging');
+        await messaging.sendSchoolMessage({
+          schoolId, eventType: 'feeReminder',
+          recipient: { mobile: student.parent_phone, name: student.name, entityId: student.id },
+          variables: { student: student.name, amount: fee.balance ?? fee.total_due,
+            dueDate: fee.due_date ? formatDate(fee.due_date) : 'N/A', school: schoolId },
+          entityId: student.id,
+          period: (reminderId || 'manual') + ':' + new Date().toISOString().slice(0, 10),
+          referenceId: reminderId || undefined,
+          actor: req.user.username || req.user.id,
+        });
+      } catch (notifyError) { console.warn('[Fee Reminder] SMS Horizon failed:', notifyError.message); }
     }
 
     if (reminderId) {
