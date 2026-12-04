@@ -38,7 +38,11 @@ router.get('/', authenticate, checkPermission, async (req, res) => {
     const params = [req.user.schoolId]; let i = 2;
     if (cls)     { q += ` AND class=$${i++}`;   params.push(cls); }
     if (subject) { q += ` AND subject=$${i++}`; params.push(subject); }
-    if (req.user.role === 'teacher' && req.user.assignedClasses?.length) {
+    // Fail closed: no class assignment means no homework records are visible.
+    if (req.user.role === 'teacher' && (!Array.isArray(req.user.assignedClasses) || req.user.assignedClasses.length === 0)) {
+      return res.json([]);
+    }
+    if (req.user.role === 'teacher') {
       const { clause, params: sp, next } = classScope(req.user.assignedClasses, i);
       q += ` AND ${clause}`; params.push(...sp); i = next;
     }
