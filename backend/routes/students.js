@@ -221,7 +221,10 @@ router.get('/', authenticate, requireStaff, async (req, res) => {
     const clauses = ['school_id=$1'];
     const params = [schoolId];
 
-    if (role === 'teacher' && assignedClasses?.length) {
+    if (role === 'teacher') {
+      // Fail closed: a teacher with no class assignment must not see the
+      // entire school's student directory.
+      if (!Array.isArray(assignedClasses) || assignedClasses.length === 0) return res.json([]);
       // Dialect-safe scope (Postgres ANY() breaks on the offline SQLite).
       const { clause, params: sp } = classScope(assignedClasses, params.length + 1);
       clauses.push(clause);
