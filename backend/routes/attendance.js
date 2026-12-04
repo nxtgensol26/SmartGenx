@@ -1,7 +1,7 @@
 const router = require('express').Router();
 const { db, normalize, normalizeAll } = require('../services/dbRouter');
 const { authenticate } = require('../middleware/auth');
-const { classScope, isClassAssigned } = require('../services/sqlHelpers');
+const { classFilter, classScope, isClassAssigned } = require('../services/sqlHelpers');
 const { formatDate } = require('../services/dateFormat');
 
 const checkPermission = (req, res, next) => {
@@ -19,7 +19,12 @@ router.get('/', authenticate, checkPermission, async (req, res) => {
     const { class: cls, date, month, year, studentId } = req.query;
     let q = 'SELECT * FROM attendances WHERE school_id=$1';
     const params = [req.user.schoolId]; let i = 2;
-    if (cls)       { q += ` AND class=$${i++}`;      params.push(cls); }
+    if (cls) {
+      const scopedClass = classFilter(cls, i);
+      q += ` AND ${scopedClass.clause}`;
+      params.push(...scopedClass.params);
+      i = scopedClass.next;
+    }
     if (studentId) { q += ` AND student_id=$${i++}`; params.push(studentId); }
     if (date) {
       q += ` AND date=$${i++}`; params.push(date);
