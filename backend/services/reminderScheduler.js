@@ -43,7 +43,7 @@ const processReminder = async (schoolId, reminder) => {
        WHERE f.school_id=$1 AND f.status!='paid'`, [schoolId]
     );
     pairs = fees.filter(f => f.s_name).map(f => ({
-      student: { name: f.s_name, parent_phone: f.s_phone, parent_whats_app: f.s_wa },
+      student: { id: f.student_id, name: f.s_name, parent_phone: f.s_phone, parent_whats_app: f.s_wa },
       fee: f,
     }));
   } else if (reminder.target === 'class') {
