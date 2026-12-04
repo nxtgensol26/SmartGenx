@@ -163,22 +163,41 @@ async function runAttendanceAlerts(school) {
 
 async function runExamReminders(school, daysBefore) {
   const sid = school.school_id;
+  const today = localDate();
+  const until = new Date();
+  until.setDate(until.getDate() + Number(daysBefore || 3));
+  const endDate = localDate(until);
   const { rows } = await db.query(
-    `SELECT name, exam_type, class, start_date FROM exams
-     WHERE school_id=$1 AND start_date >= CURRENT_DATE
-       AND start_date <= CURRENT_DATE + ($2 || ' days')::interval`, [sid, daysBefore]
+    'SELECT name, exam_type, class, start_date FROM exams WHERE school_id=$1 AND start_date >= $2 AND start_date <= $3',
+    [sid, today, endDate]
   );
   if (!rows.length) return;
   const lines = rows.map(e =>
     `${e.name}${e.class ? ` (Class ${e.class})` : ''} starts ${formatDate(e.start_date)}`);
   await notify(sid, 'exam', 'Upcoming Exams (automated)', lines.join(' • '), 'all');
+  try {
+    const messaging = require('./messaging');
+    const recipients = [];
+    for (const exam of rows) {
+      const { rows: students } = await db.query(
+        'SELECT id, name, parent_phone FROM students WHERE school_id=$1 AND is_active=true AND parent_phone IS NOT NULL' +
+        (exam.class ? ' AND class=$2' : ''), exam.class ? [sid, exam.class] : [sid]
+      );
+      students.forEach(student => recipients.push({ mobile: student.parent_phone, name: student.name, entityId: student.id,
+        vars: { student: student.name, exam: exam.name, examType: exam.exam_type || '', startDate: exam.start_date || '' } }));
+    }
+    if (recipients.length) await messaging.sendSchoolMessage({
+      schoolId: sid, eventType: 'examReminder', recipients, period: today, actor: 'automation',
+    });
+  } catch (err) { console.warn('[Automation] SMS exam reminder failed:', err.message); }
 }
 
 async function runHolidayNotices(school) {
   const sid = school.school_id;
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
   const { rows } = await db.query(
-    `SELECT name, type FROM holidays
-     WHERE school_id=$1 AND date = CURRENT_DATE + interval '1 day'`, [sid]
+    'SELECT name, type FROM holidays WHERE school_id=$1 AND date=$2', [sid, localDate(tomorrow)]
   );
   if (!rows.length) return;
   await notify(sid, 'holiday', 'Holiday Tomorrow (automated)',
