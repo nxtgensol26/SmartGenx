@@ -56,6 +56,7 @@ app.use('/api/exams',         require('./routes/exams'));
 app.use('/api/expenses',      require('./routes/expenses'));
 app.use('/api/holidays',      require('./routes/holidays'));
 app.use('/api/notifications', require('./routes/notifications'));
+app.use('/api/messaging',     require('./routes/messaging'));
 app.use('/api/parents',       require('./routes/parents'));
 app.use('/api/parent',        require('./routes/parent'));
 app.use('/api/sync',          require('./routes/sync'));
