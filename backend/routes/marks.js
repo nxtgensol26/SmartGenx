@@ -22,7 +22,11 @@ router.get('/', authenticate, checkPermission, async (req, res) => {
     if (subject)   { q += ` AND subject=$${i++}`;    params.push(subject); }
     if (term)      { q += ` AND term=$${i++}`;       params.push(term); }
     if (studentId) { q += ` AND student_id=$${i++}`; params.push(studentId); }
-    if (req.user.role === 'teacher' && req.user.assignedSubjects?.length) {
+    // Fail closed: no subject assignment means no marks records are visible.
+    if (req.user.role === 'teacher' && (!Array.isArray(req.user.assignedSubjects) || req.user.assignedSubjects.length === 0)) {
+      return res.json([]);
+    }
+    if (req.user.role === 'teacher') {
       const { sql, next } = inClause(req.user.assignedSubjects, i);
       q += ` AND subject IN ${sql}`; params.push(...req.user.assignedSubjects); i = next;
     }
