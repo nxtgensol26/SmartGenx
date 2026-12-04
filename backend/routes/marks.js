@@ -59,7 +59,9 @@ router.post('/', authenticate, checkPermission, async (req, res) => {
     );
     const student = studentRows[0];
     if (!student) return res.status(404).json({ error: 'Student not found in this school.' });
-    if (b.class != null && String(b.class).trim() !== String(student.class || '').trim()) {
+    const canonicalClass = String(student.class || '').trim();
+    const canonicalClassSection = [canonicalClass, String(student.section || '').trim()].filter(Boolean).join('-');
+    if (b.class != null && ![canonicalClass, canonicalClassSection].includes(String(b.class).trim())) {
       return res.status(400).json({ error: 'Selected class does not match the student record.' });
     }
     if (b.section != null && String(b.section).trim() !== String(student.section || '').trim()) {
