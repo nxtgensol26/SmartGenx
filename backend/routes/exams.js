@@ -22,6 +22,21 @@ router.post('/', authenticate, requireAdmin, async (req, res) => {
       [req.user.schoolId, name, examType||null, description||null,
        startDate||null, endDate||null, cls||null, req.user.id]
     );
+    // Notify the selected class when the admin creates an exam schedule.
+    try {
+      const messaging = require('../services/messaging');
+      let q = 'SELECT id, name, class, parent_phone FROM students WHERE school_id=$1 AND is_active=true AND parent_phone IS NOT NULL';
+      const params = [req.user.schoolId];
+      if (cls) { q += ' AND class=$2'; params.push(cls); }
+      const { rows: students } = await db.query(q, params);
+      await messaging.sendSchoolMessage({
+        schoolId: req.user.schoolId, eventType: 'examSchedule',
+        recipients: students.map(s => ({ mobile: s.parent_phone, name: s.name, entityId: s.id,
+          vars: { student: s.name, exam: rows[0].name, examType: rows[0].exam_type || '',
+            startDate: rows[0].start_date || '', endDate: rows[0].end_date || '', description: rows[0].description || '' } })),
+        referenceId: rows[0].id, period: String(rows[0].id), actor: req.user.username || req.user.id,
+      });
+    } catch (notifyError) { console.warn('[Exams] Schedule notification failed:', notifyError.message); }
     res.status(201).json(normalize(rows[0]));
   } catch (err) { res.status(400).json({ error: err.message }); }
 });
