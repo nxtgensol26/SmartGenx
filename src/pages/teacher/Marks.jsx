@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { Save, CheckCircle2 } from 'lucide-react';
 import api from '../../api';
 import toast from 'react-hot-toast';
@@ -36,7 +36,7 @@ export default function TeacherMarks() {
         if (err.response?.data?.blocked) setBlocked(true);
         else toast.error('Load failed');
       });
-  }, [selectedClass, subject, term]);
+  }, [selectedClass, subject, term, user?.permissions?.marks];
 
   const setMark = (id, val) => setMarks(m => ({ ...m, [id]: val }));
 
