@@ -2,7 +2,7 @@ const router = require('express').Router();
 const { db, normalize, normalizeAll } = require('../services/dbRouter');
 const { authenticate } = require('../middleware/auth');
 const { uploadDocument, handleUploadError } = require('../middleware/upload');
-const { classScope, isClassAssigned, isSubjectAssigned } = require('../services/sqlHelpers');
+const { classFilter, classScope, isClassAssigned, isSubjectAssigned } = require('../services/sqlHelpers');
 
 // §16 — a teacher may only assign/edit/delete homework for a class (and, when
 // subjects are assigned, a subject) the admin actually gave them. Never trust
@@ -37,7 +37,12 @@ router.get('/', authenticate, checkPermission, async (req, res) => {
     const { class: cls, subject } = req.query;
     let q = 'SELECT * FROM homeworks WHERE school_id=$1';
     const params = [req.user.schoolId]; let i = 2;
-    if (cls)     { q += ` AND class=$${i++}`;   params.push(cls); }
+    if (cls) {
+      const scopedClass = classFilter(cls, i);
+      q += ` AND ${scopedClass.clause}`;
+      params.push(...scopedClass.params);
+      i = scopedClass.next;
+    }
     if (subject) { q += ` AND subject=$${i++}`; params.push(subject); }
     // Fail closed: no class assignment means no homework records are visible.
     if (req.user.role === 'teacher' && (!Array.isArray(req.user.assignedClasses) || req.user.assignedClasses.length === 0)) {
