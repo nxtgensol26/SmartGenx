@@ -29,6 +29,8 @@ const cors = require('cors');
 const { db } = require('./services/dbRouter');
 const discovery = require('./services/discovery');
 const { startSyncLoop } = require('./services/sync/engine');
+const { startScheduler } = require('./services/reminderScheduler');
+const { startAutomationScheduler } = require('./services/automationScheduler');
 
 const app = express();
 app.set('trust proxy', 'loopback');
@@ -111,6 +113,10 @@ function startLocalServer() {
         : null;
       startSyncLoop(db, getPeer, Number(process.env.SYNC_INTERVAL_MS) || 30000,
         (r) => { if (r.pushed || r.pulled) console.log('[sync]', r); });
+
+      // Run scheduled fee reminders and school automations on the local server too.
+      startScheduler();
+      startAutomationScheduler();
 
       // Automatic local DB backups (nightly + on startup, rolling window).
       require('./services/backup').startAutoBackup();
