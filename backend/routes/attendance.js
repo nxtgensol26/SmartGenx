@@ -51,38 +51,51 @@ router.post('/bulk', authenticate, checkPermission, async (req, res) => {
       return res.status(400).json({ error: 'No attendance records provided' });
     }
 
-    // §8 — server-side authorization: a teacher may only mark attendance for a
-    // class/section the Admin assigned to them. Never trust the client's class.
-    if (req.user.role === 'teacher') {
-      for (const r of records) {
-        if (!isClassAssigned(req.user.assignedClasses, r.class, r.section)) {
-          return res.status(403).json({
-            error: `You are not assigned to class ${r.class || '?'}${r.section ? '-' + r.section : ''}. Contact your admin.`,
-            code: 'NOT_ASSIGNED',
-          });
-        }
+    // Resolve every student inside the authenticated school before writing.
+    // The browser-supplied class/section is never an authorization source.
+    const verifiedRecords = [];
+    for (const record of records) {
+      const studentId = record.studentId || record.student_id;
+      if (!studentId) return res.status(400).json({ error: 'Every attendance row must include a student.' });
+      const { rows: studentRows } = await db.query(
+        'SELECT id, class, section FROM students WHERE id=$1 AND school_id=$2',
+        [studentId, req.user.schoolId]
+      );
+      const student = studentRows[0];
+      if (!student) return res.status(404).json({ error: 'A selected student was not found in this school.' });
+      if (req.user.role === 'teacher' && !isClassAssigned(req.user.assignedClasses, student.class, student.section)) {
+        return res.status(403).json({
+          error: `You are not assigned to class ${student.class || '?'}${student.section ? '-' + student.section : ''}. Contact your admin.`,
+          code: 'NOT_ASSIGNED',
+        });
       }
+      verifiedRecords.push({
+        ...record,
+        studentId: student.id,
+        class: student.class,
+        section: student.section,
+      });
     }
 
     // Block marking attendance on holidays (silently — not an error, just skip)
-    if (records && records[0]?.date) {
+    if (verifiedRecords[0]?.date) {
       try {
         const { rows: hol } = await db.query(
           'SELECT 1 FROM holidays WHERE school_id=$1 AND date=$2 LIMIT 1',
-          [req.user.schoolId, records[0].date]
+          [req.user.schoolId, verifiedRecords[0].date]
         );
         if (hol[0]) return res.status(409).json({ error: 'This date is marked as a holiday — attendance cannot be recorded.', code: 'HOLIDAY' });
       } catch { /* table may not exist yet */ }
     }
     const results = [];
-    for (const r of records) {
+    for (const r of verifiedRecords) {
       const { rows } = await db.query(
         `INSERT INTO attendances (student_id, school_id, class, section, date, status, remark, marked_by)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
          ON CONFLICT (student_id, date) DO UPDATE
            SET status=EXCLUDED.status, remark=EXCLUDED.remark, marked_by=EXCLUDED.marked_by
          RETURNING *`,
-        [r.studentId||r.student_id, req.user.schoolId, r.class, r.section, r.date, r.status, r.remark, req.user.id]
+        [r.studentId, req.user.schoolId, r.class, r.section, r.date, r.status, r.remark, req.user.id]
       );
       results.push(normalize(rows[0]));
     }
@@ -114,7 +127,7 @@ router.post('/bulk', authenticate, checkPermission, async (req, res) => {
       }
       if (recipients.length) await messaging.sendSchoolMessage({
         schoolId: req.user.schoolId, eventType: 'attendance', recipients,
-        period: String(records[0].date || new Date().toISOString().slice(0, 10)),
+        period: String(verifiedRecords[0].date || new Date().toISOString().slice(0, 10)),
         actor: req.user.username || req.user.id,
       });
     } catch (notifyError) {
