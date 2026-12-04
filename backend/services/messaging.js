@@ -21,7 +21,7 @@ const sms = require('./smsHorizon');
 // We never invent provider template ids — these are just our internal event keys.
 const EVENTS = [
   'feeReminder', 'feePaymentConfirmation', 'attendance', 'studentRegistration',
-  'studentNotice', 'examResult', 'generalNotice', 'holidayNotice',
+  'studentNotice', 'examResult', 'examSchedule', 'examReminder', 'generalNotice', 'holidayNotice',
   'importantAnnouncement', 'meeting', 'staffNotification', 'staffAttendance', 'test',
 ];
 
