@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import {
   Check, Zap, Shield, Star, ArrowLeft, Loader2,
-  Users, BookOpen, BarChart3, MessageSquare, Bell, FileText,
+  Users, BookOpen, BarChart3, Bell,
 } from 'lucide-react';
 import api from '../api';
 import toast from 'react-hot-toast';
