@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, NavLink } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import Sidebar from './components/Sidebar';
 import UpgradePage from './components/UpgradePage';
@@ -66,13 +66,45 @@ const PlanRoute = ({ children, feature, requiredPlan }) => {
   return children;
 };
 
+const TeacherPortalLayout = ({ children, user }) => {
+  const logout = () => {
+    Object.keys(localStorage).filter(k => k.startsWith('sgx_')).forEach(k => localStorage.removeItem(k));
+    window.location.href = '/login';
+  };
+  const links = [
+    { to: '/teacher/dashboard', label: 'Home', icon: '⌂' },
+    { to: '/teacher/attendance', label: 'Attendance', icon: '✓' },
+    { to: '/teacher/homework', label: 'Homework', icon: '▤' },
+    { to: '/teacher/marks', label: 'Marks', icon: '✎' },
+  ];
+  return (
+    <div className="teacher-portal-shell min-h-screen flex flex-col light-main">
+      <header className="teacher-portal-header">
+        <div className="teacher-portal-brand"><span className="teacher-portal-mark">SG</span><span><strong>SmartGenX</strong><small>Teacher Portal</small></span></div>
+        <div className="teacher-portal-user"><span>{user?.name || 'Teacher'}</span><button type="button" onClick={logout}>Sign out</button></div>
+      </header>
+      <main className="teacher-portal-main flex-1">
+        <NotificationBell />
+        {children}
+        <div className="sgx-footer">Powered by NxtGenSol</div>
+      </main>
+      <nav className="teacher-portal-nav" aria-label="Teacher navigation">
+        {links.map(link => <NavLink key={link.to} to={link.to} className={({isActive}) => isActive ? 'teacher-portal-navlink active' : 'teacher-portal-navlink'}>
+          <span className="teacher-portal-navicon" aria-hidden="true">{link.icon}</span><span>{link.label}</span>
+        </NavLink>)}
+      </nav>
+    </div>
+  );
+};
+
 const AppLayout = ({ children }) => {
   const user = getUser();
+  if (user?.role === 'teacher') return <TeacherPortalLayout user={user}>{children}</TeacherPortalLayout>;
   return (
     <div className="flex h-screen overflow-hidden bg-bg">
       <Sidebar />
       {user?.role === 'admin' && <GlobalSearch />}
-      {(user?.role === 'admin' || user?.role === 'teacher') && <NotificationBell />}
+      {user?.role === 'admin' && <NotificationBell />}
       <main className="flex-1 overflow-y-auto light-main flex flex-col">
         <div className="flex-1">{children}</div>
         <div className="sgx-footer">Powered by NxtGenSol</div>
