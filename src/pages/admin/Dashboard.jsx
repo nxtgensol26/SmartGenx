@@ -268,7 +268,7 @@ export default function AdminDashboard() {
         setExpSummary(expenses.data);
       }
     });
-  }, [lastRefresh]);
+  }, [lastRefresh, nowDt]);
 
   const saveActivities = async (arr) => {
     setActivities(arr);
